@@ -1,7 +1,7 @@
 package com.sitogether.service;
 
 import com.sitogether.model.Room;
-import com.sitogether.model.RoomType;
+import com.sitogether.enums.RoomType;
 
 import java.util.ArrayList;
 import java.util.List;

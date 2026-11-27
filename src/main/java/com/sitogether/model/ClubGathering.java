@@ -1,5 +1,9 @@
 package com.sitogether.model;
 
+import com.sitogether.enums.EventScope;
+import com.sitogether.enums.EventStatus;
+import com.sitogether.enums.ParticipationType;
+
 public class ClubGathering extends Event {
     private String clubName;
     private int maxMembers;

@@ -3,8 +3,10 @@ package com.sitogether.service;
 import com.sitogether.model.Event;
 import com.sitogether.model.Registration;
 import com.sitogether.model.Student;
-import com.sitogether.model.RegistrationStatus;
-import com.sitogether.model.AttendanceStatus;
+import com.sitogether.enums.RegistrationStatus;
+import com.sitogether.enums.AttendanceStatus;
+import java.util.UUID;
+import com.sitogether.enums.EventScope;
 
 import java.util.ArrayList;
 import java.util.List;
