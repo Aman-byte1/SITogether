@@ -1,9 +1,9 @@
 package com.sitogether.service;
 
 import com.sitogether.model.Event;
-import com.sitogether.model.EventScope;
-import com.sitogether.model.EventStatus;
-import com.sitogether.model.ParticipationType;
+import com.sitogether.enums.EventScope;
+import com.sitogether.enums.EventStatus;
+import com.sitogether.enums.ParticipationType;
 
 import java.util.ArrayList;
 import java.util.List;

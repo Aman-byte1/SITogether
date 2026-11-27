@@ -1,5 +1,7 @@
 package com.sitogether.model;
 
+import com.sitogether.enums.RoomType;
+
 public class Room {
     private String roomId;
     private RoomType type;

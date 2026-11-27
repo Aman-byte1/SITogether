@@ -9,11 +9,18 @@ import com.sitogether.model.Student;
 import com.sitogether.model.Staff;
 import com.sitogether.service.EventManager;
 import com.sitogether.service.RegistrationManager;
+import com.sitogether.enums.AttendanceStatus;
+import com.sitogether.enums.RoomType;
+import com.sitogether.model.Event;
+import com.sitogether.model.Room;
+import com.sitogether.service.EventManager;
+import com.sitogether.service.RegistrationManager;
 import com.sitogether.service.RoomManager;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Scanner;
+import java.util.UUID;
 
 public class Main {
     private static final EventManager eventManager = new EventManager();
@@ -21,6 +28,9 @@ public class Main {
     private static final RoomManager roomManager = new RoomManager();
     private static final Scanner scanner = new Scanner(System.in);
     private static Staff currentUser;
+    private static Student s1;
+    private static Student s2;
+    private static Student s3;
 
     public static void main(String[] args) {
         setupSampleData();
@@ -39,9 +49,9 @@ public class Main {
         roomManager.addRoom(new Room("AUD1", RoomType.AUDITORIUM, 150));
 
         // Create sample students
-        Student s1 = new Student("Alice Johnson", "alice@sit.edu", "SIT201");
-        Student s2 = new Student("Bob Smith", "bob@sit.edu", "SIT202");
-        Student s3 = new Student("Charlie Brown", "charlie@sit.edu", "SIT203");
+        s1 = new Student("Alice Johnson", "alice@sit.edu", "SIT201");
+        s2 = new Student("Bob Smith", "bob@sit.edu", "SIT202");
+        s3 = new Student("Charlie Brown", "charlie@sit.edu", "SIT203");
 
         // Create sample staff
         Staff coordinator = new Staff("Dr. Smith", "smith@sit.edu", "FAC101");
@@ -207,7 +217,7 @@ public class Main {
 
         if (choice > 0 && choice <= events.size()) {
             Event selected = events.get(choice - 1);
-            registrationManager.registerStudent(currentUser instanceof Student ? (Student) currentUser : null, selected);
+            registrationManager.registerStudent(s1, selected);
             System.out.println("Registration attempted for: " + selected.getTitle());
         }
 
@@ -216,7 +226,7 @@ public class Main {
 
     private static void viewRegistrations() {
         System.out.println("=== My Registrations ===");
-        List<Registration> registrations = registrationManager.getRegistrationsByStudent((Student) currentUser);
+        List<Registration> registrations = registrationManager.getRegistrationsByStudent(s1);
         if (registrations.isEmpty()) {
             System.out.println("No registrations found.");
         } else {

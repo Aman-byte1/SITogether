@@ -1,5 +1,9 @@
 package com.sitogether.model;
 
+import com.sitogether.enums.EventScope;
+import com.sitogether.enums.EventStatus;
+import com.sitogether.enums.ParticipationType;
+
 public class Event {
     private String eventId;
     private String title;
@@ -57,6 +61,10 @@ public class Event {
         if (enrolledCount < capacity) {
             enrolledCount++;
         }
+    }
+
+    public void setStatus(EventStatus status) {
+        this.status = status;
     }
 
     public void cancel() {

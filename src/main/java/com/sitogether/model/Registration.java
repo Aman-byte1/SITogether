@@ -1,5 +1,8 @@
 package com.sitogether.model;
 
+import com.sitogether.enums.RegistrationStatus;
+import com.sitogether.enums.AttendanceStatus;
+
 public class Registration {
     private String registrationId;
     private Student student;
