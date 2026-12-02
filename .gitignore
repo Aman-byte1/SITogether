@@ -1,17 +1,16 @@
-# Compiled Java classes
-*.class
-out/
-bin/
+# Maven build output
 target/
-build/
 
-# IDE project files
+# SQLite database file created by the application
+*.db
+
+# IDE files
 .idea/
-*.iml.vscode/
+*.iml
+.vscode/
 .classpath
 .project
-settings/
+.settings/
 
-# OS files
-.DS_Store
-Thumbs.db
+# Compiled classes from manual javac runs
+out/
