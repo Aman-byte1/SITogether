@@ -1,0 +1,291 @@
+/* SITogether stylesheet.
+   Only the three brand colors are used:
+   - Deep teal #021E26 : main background, headers, table headers
+   - Orange   #F15A24 : primary buttons, highlights, selected rows
+   - White    #FFFFFF : text, cards, input backgrounds
+   Light variations of these colors (rgba with transparency) are used for
+   hover states and subtle borders. */
+
+.root {
+    -fx-background-color: #021E26;
+    -fx-font-size: 13px;
+}
+
+.label {
+    -fx-text-fill: #FFFFFF;
+}
+
+/* ---------- buttons (orange primary style; special variants are set
+   directly on the buttons by UITheme) ---------- */
+.button {
+    -fx-background-color: #F15A24;
+    -fx-text-fill: #FFFFFF;
+    -fx-background-radius: 6;
+    -fx-padding: 7 16;
+    -fx-font-weight: bold;
+    -fx-cursor: hand;
+}
+.button:hover {
+    -fx-background-color: rgba(241, 90, 36, 0.85);
+}
+.button:pressed {
+    -fx-background-color: rgba(241, 90, 36, 1.0);
+}
+.button:default {
+    -fx-background-color: #F15A24;
+}
+
+/* ---------- text fields, text areas ---------- */
+.text-field, .text-area {
+    -fx-background-color: #FFFFFF;
+    -fx-text-fill: #021E26;
+    -fx-prompt-text-fill: rgba(2, 30, 38, 0.45);
+    -fx-background-radius: 6;
+    -fx-border-color: rgba(2, 30, 38, 0.25);
+    -fx-border-radius: 6;
+    -fx-border-width: 1;
+    -fx-padding: 6 8;
+}
+.text-field:focused, .text-area:focused {
+    -fx-border-color: #F15A24;
+}
+.text-area .content {
+    -fx-background-color: #FFFFFF;
+    -fx-text-fill: #021E26;
+}
+
+/* ---------- combo boxes ---------- */
+.combo-box-base {
+    -fx-background-color: #FFFFFF;
+    -fx-background-radius: 6;
+    -fx-border-color: rgba(2, 30, 38, 0.25);
+    -fx-border-radius: 6;
+    -fx-border-width: 1;
+    -fx-padding: 3 6;
+}
+.combo-box .list-cell {
+    -fx-text-fill: #021E26;
+    -fx-background-color: #FFFFFF;
+    -fx-padding: 5 8;
+}
+.combo-box-popup .list-view {
+    -fx-background-color: #FFFFFF;
+    -fx-border-color: rgba(2, 30, 38, 0.3);
+    -fx-border-width: 1;
+}
+.combo-box-popup .list-cell {
+    -fx-text-fill: #021E26;
+    -fx-background-color: #FFFFFF;
+}
+.combo-box-popup .list-cell:filled:hover {
+    -fx-background-color: #F15A24;
+    -fx-text-fill: #FFFFFF;
+}
+
+/* ---------- date picker ---------- */
+.date-picker .arrow-button { -fx-background-color: transparent; }
+.date-picker-popup {
+    -fx-background-color: #FFFFFF;
+    -fx-border-color: rgba(2, 30, 38, 0.3);
+    -fx-border-width: 1;
+}
+.date-picker-popup .month-year-pane {
+    -fx-background-color: #021E26;
+}
+.date-picker-popup .month-year-pane > .label {
+    -fx-text-fill: #FFFFFF;
+}
+.date-picker-popup .button {
+    -fx-background-color: transparent;
+    -fx-text-fill: #FFFFFF;
+    -fx-font-weight: normal;
+}
+.date-picker-popup .day-cell {
+    -fx-text-fill: #021E26;
+    -fx-background-color: #FFFFFF;
+    -fx-font-weight: normal;
+}
+.date-picker-popup .day-cell:hover {
+    -fx-background-color: rgba(241, 90, 36, 0.25);
+}
+.date-picker-popup .day-cell:selected,
+.date-picker-popup .day-cell:focused {
+    -fx-background-color: #F15A24;
+    -fx-text-fill: #FFFFFF;
+}
+.date-picker-popup .day-cell:disabled {
+    -fx-text-fill: rgba(2, 30, 38, 0.35);
+}
+
+/* ---------- check boxes ---------- */
+.check-box {
+    -fx-text-fill: #FFFFFF;
+}
+.check-box .box {
+    -fx-background-color: #FFFFFF;
+    -fx-border-color: rgba(2, 30, 38, 0.5);
+    -fx-border-radius: 3;
+    -fx-background-radius: 3;
+}
+.check-box:selected .box {
+    -fx-background-color: #F15A24;
+    -fx-border-color: #F15A24;
+}
+.check-box:selected .mark {
+    -fx-background-color: #FFFFFF;
+}
+
+/* ---------- tables ---------- */
+.table-view {
+    -fx-background-color: #FFFFFF;
+    -fx-background-radius: 6;
+    -fx-border-color: rgba(2, 30, 38, 0.2);
+    -fx-border-radius: 6;
+}
+.table-view .placeholder {
+    -fx-background-color: #FFFFFF;
+}
+.table-view .placeholder .label {
+    -fx-text-fill: rgba(2, 30, 38, 0.55);
+}
+.table-view .column-header-background {
+    -fx-background-color: #021E26;
+    -fx-background-radius: 6 6 0 0;
+    -fx-border-color: transparent;
+}
+.table-view .column-header-background .filler,
+.table-view .column-header-background .show-hide-columns-button {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+}
+.table-view .column-header, .table-view .table-view > .virtual-flow > .clipped-container > .sheet > .table-row-cell .table-column {
+    -fx-border-color: transparent;
+}
+.table-view .column-header {
+    -fx-background-color: transparent;
+    -fx-padding: 6 4;
+}
+.table-view .column-header .label {
+    -fx-text-fill: #FFFFFF;
+    -fx-font-weight: bold;
+}
+.table-view .table-cell {
+    -fx-text-fill: #021E26;
+    -fx-padding: 5 8;
+    -fx-border-color: transparent;
+}
+.table-view .table-row-cell {
+    -fx-background-color: #FFFFFF;
+    -fx-border-color: transparent;
+    -fx-table-cell-border-color: transparent;
+}
+.table-view .table-row-cell:odd {
+    -fx-background-color: rgba(2, 30, 38, 0.05);
+}
+.table-view .table-row-cell:selected {
+    -fx-background-color: #F15A24;
+}
+.table-view .table-row-cell:selected .table-cell {
+    -fx-text-fill: #FFFFFF;
+}
+.table-view .table-row-cell:empty {
+    -fx-background-color: #FFFFFF;
+}
+.table-view .table-row-cell:empty .table-cell {
+    -fx-border-color: transparent;
+}
+
+/* ---------- tab pane ---------- */
+.tab-pane {
+    -fx-background-color: #021E26;
+}
+.tab-pane > .tab-header-area {
+    -fx-background-color: #021E26;
+    -fx-padding: 10 18 0 18;
+}
+.tab-pane > .tab-header-area > .headers-region {
+    -fx-background-color: transparent;
+}
+.tab {
+    -fx-background-color: rgba(255, 255, 255, 0.12);
+    -fx-background-radius: 8 8 0 0;
+    -fx-padding: 6 6;
+}
+.tab .tab-label {
+    -fx-text-fill: rgba(255, 255, 255, 0.85);
+    -fx-font-size: 13px;
+    -fx-padding: 4 10;
+}
+.tab:selected {
+    -fx-background-color: #F15A24;
+}
+.tab:selected .tab-label {
+    -fx-text-fill: #FFFFFF;
+    -fx-font-weight: bold;
+}
+.tab-pane > .tab-header-area > .tab-header-background {
+    -fx-background-color: transparent;
+}
+
+/* ---------- scroll panes ---------- */
+.scroll-pane {
+    -fx-background-color: transparent;
+}
+.scroll-pane .viewport {
+    -fx-background-color: transparent;
+}
+.scroll-pane .corner {
+    -fx-background-color: transparent;
+}
+
+/* ---------- scroll bars ---------- */
+.scroll-bar {
+    -fx-background-color: rgba(2, 30, 38, 0.12);
+    -fx-background-radius: 5;
+}
+.scroll-bar .thumb {
+    -fx-background-color: rgba(2, 30, 38, 0.45);
+    -fx-background-radius: 5;
+}
+.scroll-bar .thumb:hover {
+    -fx-background-color: rgba(241, 90, 36, 0.8);
+}
+.scroll-bar .increment-button,
+.scroll-bar .decrement-button,
+.scroll-bar .increment-arrow,
+.scroll-bar .decrement-arrow {
+    -fx-background-color: transparent;
+    -fx-shape: "";
+    -fx-padding: 1;
+}
+
+/* ---------- dialogs ---------- */
+.dialog-pane {
+    -fx-background-color: #FFFFFF;
+}
+.dialog-pane .header-panel {
+    -fx-background-color: #021E26;
+}
+.dialog-pane .header-panel .label {
+    -fx-text-fill: #FFFFFF;
+    -fx-font-size: 15px;
+}
+.dialog-pane .content .label {
+    -fx-text-fill: #021E26;
+}
+.dialog-pane .button-bar .button {
+    -fx-background-color: #F15A24;
+    -fx-text-fill: #FFFFFF;
+    -fx-font-weight: bold;
+}
+.dialog-pane .button-bar .button:hover {
+    -fx-background-color: rgba(241, 90, 36, 0.85);
+}
+.dialog-pane .text-field {
+    -fx-text-fill: #021E26;
+}
+
+/* ---------- separator ---------- */
+.separator .line {
+    -fx-border-color: rgba(255, 255, 255, 0.3);
+}
