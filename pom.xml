@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <project xmlns="http://maven.apache.org/POM/4.0.0"
          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
-         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
     <modelVersion>4.0.0</modelVersion>
 
     <groupId>com.sitogether</groupId>
@@ -10,42 +10,33 @@
     <packaging>jar</packaging>
 
     <name>SITogether</name>
-    <description>Campus event management system (upgraded JavaFX + SQLite version)</description>
+    <description>Campus event management system for Shaggar Institute of Technology (JavaFX + SQLite)</description>
 
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+        <!-- The project targets Java 17; newer JDKs compile it with the release flag. -->
         <maven.compiler.release>17</maven.compiler.release>
-        <javafx.version>21.0.2</javafx.version>
-        <sqlite.jdbc.version>3.45.1.0</sqlite.jdbc.version>
+        <javafx.version>21.0.5</javafx.version>
         <junit.version>5.10.2</junit.version>
+        <mainClass>com.sitogether.app.SitogetherApp</mainClass>
     </properties>
 
     <dependencies>
-        <!-- JavaFX -->
+        <!-- Graphical user interface -->
         <dependency>
             <groupId>org.openjfx</groupId>
             <artifactId>javafx-controls</artifactId>
             <version>${javafx.version}</version>
         </dependency>
-        <dependency>
-            <groupId>org.openjfx</groupId>
-            <artifactId>javafx-graphics</artifactId>
-            <version>${javafx.version}</version>
-        </dependency>
-        <dependency>
-            <groupId>org.openjfx</groupId>
-            <artifactId>javafx-base</artifactId>
-            <version>${javafx.version}</version>
-        </dependency>
 
-        <!-- SQLite JDBC -->
+        <!-- SQLite JDBC driver for the sitogether.db file -->
         <dependency>
             <groupId>org.xerial</groupId>
             <artifactId>sqlite-jdbc</artifactId>
-            <version>${sqlite.jdbc.version}</version>
+            <version>3.45.1.0</version>
         </dependency>
 
-        <!-- JUnit 5 (optional, for any future tests) -->
+        <!-- JUnit 5 for all automated tests -->
         <dependency>
             <groupId>org.junit.jupiter</groupId>
             <artifactId>junit-jupiter</artifactId>
@@ -55,20 +46,21 @@
     </dependencies>
 
     <build>
-        <resources>
-            <resource>
-                <directory>src/main/resources</directory>
-            </resource>
-        </resources>
         <plugins>
+            <!-- Runs the JUnit 5 tests with "mvn clean test".
+                 The GUI interaction tests are tagged "gui": they need a real
+                 display (or xvfb-run), so the default build skips them and the
+                 "gui-tests" profile runs them. -->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
-                <artifactId>maven-compiler-plugin</artifactId>
-                <version>3.11.0</version>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <version>3.2.5</version>
                 <configuration>
-                    <release>${maven.compiler.release}</release>
+                    <excludedGroups>gui</excludedGroups>
                 </configuration>
             </plugin>
+
+            <!-- Starts the application with "mvn clean javafx:run" -->
             <plugin>
                 <groupId>org.openjfx</groupId>
                 <artifactId>javafx-maven-plugin</artifactId>
@@ -79,4 +71,47 @@
             </plugin>
         </plugins>
     </build>
+
+    <profiles>
+        <!-- mvn clean test -Pgui-tests  (needs a display; on a headless
+             Linux machine run it inside xvfb-run, see README).
+
+             The GUI tests must start the real JavaFX toolkit, so this
+             profile adds the JavaFX LINUX natives jar (which Maven resolves
+             for compilation but not for the surefire test classpath) to
+             the test classpath. On Windows/macOS the equivalent jar ends
+             in -win.jar / -mac.jar. -->
+        <profile>
+            <id>gui-tests</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-surefire-plugin</artifactId>
+                        <version>3.2.5</version>
+                        <configuration>
+                            <excludedGroups combine.self="override"></excludedGroups>
+                            <groups>gui</groups>
+                            <!-- The default JavaFX jars contain the classes but
+                                 NO native libraries (those live in the platform
+                                 jars Maven resolves for compilation). For the
+                                 GUI tests the empty jars are replaced by the
+                                 LINUX jars (classes + natives), so the JavaFX
+                                 toolkit can really start. -->
+                            <classpathDependencyExcludes>
+                                <classpathDependencyExclude>org.openjfx:javafx-controls</classpathDependencyExclude>
+                                <classpathDependencyExclude>org.openjfx:javafx-graphics</classpathDependencyExclude>
+                                <classpathDependencyExclude>org.openjfx:javafx-base</classpathDependencyExclude>
+                            </classpathDependencyExcludes>
+                            <additionalClasspathElements>
+                                <additionalClasspathElement>${settings.localRepository}/org/openjfx/javafx-controls/${javafx.version}/javafx-controls-${javafx.version}-linux.jar</additionalClasspathElement>
+                                <additionalClasspathElement>${settings.localRepository}/org/openjfx/javafx-graphics/${javafx.version}/javafx-graphics-${javafx.version}-linux.jar</additionalClasspathElement>
+                                <additionalClasspathElement>${settings.localRepository}/org/openjfx/javafx-base/${javafx.version}/javafx-base-${javafx.version}-linux.jar</additionalClasspathElement>
+                            </additionalClasspathElements>
+                        </configuration>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+    </profiles>
 </project>
