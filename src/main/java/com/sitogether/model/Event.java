@@ -8,7 +8,10 @@ import com.sitogether.enums.StaffRole;
 
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.List;
+import java.util.Queue;
 
 // Event is the abstract parent of all event types (Seminar, Workshop, ClubGathering).
 // It stores the event details, the audience, the capacity and all registrations.
@@ -24,7 +27,7 @@ public abstract class Event {
     private EventScope eventScope;
     private String targetDepartment;
     private int targetYear;
-    private ArrayList<StaffRole> targetStaffRoles;
+    private List<StaffRole> targetStaffRoles;
     private Room room;
     private GuestSpeaker guestSpeaker;
     private EventStatus status;
@@ -33,7 +36,7 @@ public abstract class Event {
     public Event(String eventId, String title, String description, LocalDate date,
                  LocalTime startTime, LocalTime endTime, int capacity,
                  ParticipationType participationType, EventScope eventScope,
-                 String targetDepartment, int targetYear, ArrayList<StaffRole> targetStaffRoles,
+                 String targetDepartment, int targetYear, List<StaffRole> targetStaffRoles,
                  Room room, GuestSpeaker guestSpeaker) {
         this.eventId = eventId;
         this.title = title;
@@ -72,7 +75,7 @@ public abstract class Event {
     public EventScope getEventScope() { return eventScope; }
     public String getTargetDepartment() { return targetDepartment; }
     public int getTargetYear() { return targetYear; }
-    public ArrayList<StaffRole> getTargetStaffRoles() { return targetStaffRoles; }
+    public List<StaffRole> getTargetStaffRoles() { return targetStaffRoles; }
     public Room getRoom() { return room; }
     public GuestSpeaker getGuestSpeaker() { return guestSpeaker; }
     public EventStatus getStatus() { return status; }
@@ -144,7 +147,7 @@ public abstract class Event {
         return false; // the event is only for staff members
     }
 
-    public static boolean isStaffMatching(EventScope scope, ArrayList<StaffRole> staffRoles, Staff staff) {
+    public static boolean isStaffMatching(EventScope scope, List<StaffRole> staffRoles, Staff staff) {
         if (scope == EventScope.ALL_STAFF) return true;
         if (scope == EventScope.SELECTED_STAFF_ROLES) return staffRoles.contains(staff.getRole());
         if (scope == EventScope.STUDENTS_AND_STAFF) {
@@ -155,7 +158,7 @@ public abstract class Event {
     }
 
     public static String describeAudience(EventScope scope, String targetDepartment,
-                                          int targetYear, ArrayList<StaffRole> staffRoles) {
+                                          int targetYear, List<StaffRole> staffRoles) {
         switch (scope) {
             case ALL_STUDENTS:
                 return "All SIT students";
@@ -175,7 +178,7 @@ public abstract class Event {
     }
 
     // Turns a list of roles into one readable line, for example "Librarian, Chef".
-    private static String rolesAsText(ArrayList<StaffRole> roles) {
+    private static String rolesAsText(List<StaffRole> roles) {
         String text = "";
         for (int i = 0; i < roles.size(); i++) {
             if (i > 0) text += ", ";
@@ -229,13 +232,29 @@ public abstract class Event {
         return null;
     }
 
-    // Promotes the earliest waitlisted registration (FIFO: first in, first out).
-    private Participant promoteFirstWaitingParticipant() {
+    // The waitlist as a FIFO queue (first in, first out). The Queue is
+    // built fresh from the registration list on every call, so it can never
+    // drift out of sync with the registrations that are saved in the
+    // database. ArrayDeque was chosen because it is Java's standard,
+    // efficient Queue implementation.
+    public Queue<Registration> waitlistQueue() {
+        Queue<Registration> waitlist = new ArrayDeque<>();
         for (Registration registration : registrations) {
             if (registration.getStatus() == RegistrationStatus.WAITLISTED) {
-                registration.setStatus(RegistrationStatus.CONFIRMED);
-                return registration.getParticipant();
+                waitlist.add(registration);
             }
+        }
+        return waitlist;
+    }
+
+    // Promotes the earliest waitlisted registration (FIFO: first in, first out).
+    // The promotion takes the head of the waitlist queue - the participant
+    // who has been waiting the longest.
+    private Participant promoteFirstWaitingParticipant() {
+        Registration firstWaiting = waitlistQueue().poll();
+        if (firstWaiting != null) {
+            firstWaiting.setStatus(RegistrationStatus.CONFIRMED);
+            return firstWaiting.getParticipant();
         }
         return null;
     }
