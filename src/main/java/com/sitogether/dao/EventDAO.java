@@ -9,6 +9,7 @@ import com.sitogether.model.Event;
 import com.sitogether.model.GuestSpeaker;
 import com.sitogether.model.Room;
 import com.sitogether.model.Seminar;
+import com.sitogether.exception.DatabaseException;
 import com.sitogether.model.Workshop;
 
 import java.sql.Connection;
@@ -18,6 +19,7 @@ import java.sql.SQLException;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.ArrayList;
+import java.util.List;
 
 // EventDAO loads and saves events. One events table stores all three event
 // types; the event_type column remembers which subclass to rebuild.
@@ -33,7 +35,7 @@ public class EventDAO {
     // Loads all events. The rooms list must be the SAME list the whole
     // application uses, so each event gets the shared Room object of its
     // room name. That keeps the room conflict checks working after a restart.
-    public ArrayList<Event> loadAll(ArrayList<Room> rooms) {
+    public List<Event> loadAll(List<Room> rooms) {
         ArrayList<Event> events = new ArrayList<>();
         String sql = "SELECT event_id, event_type, title, description, date, start_time, end_time, "
                 + "capacity, participation, scope, target_department, target_year, target_staff_roles, "
@@ -45,7 +47,7 @@ public class EventDAO {
                 Room room = findRoom(rooms, result.getString("room_name"));
                 if (room == null) continue; // room vanished from the table: skip this event
 
-                ArrayList<StaffRole> staffRoles = readStaffRoles(result.getString("target_staff_roles"));
+                List<StaffRole> staffRoles = readStaffRoles(result.getString("target_staff_roles"));
                 GuestSpeaker speaker = readSpeaker(result);
                 LocalDate date = LocalDate.parse(result.getString("date"));
                 LocalTime start = LocalTime.parse(result.getString("start_time"));
@@ -62,7 +64,7 @@ public class EventDAO {
                 events.add(event);
             }
         } catch (SQLException e) {
-            throw new RuntimeException("Could not load the events from the database: " + e.getMessage(), e);
+            throw new DatabaseException("Could not load the events from the database: " + e.getMessage(), e);
         }
         return events;
     }
@@ -76,7 +78,7 @@ public class EventDAO {
             fillEventStatement(statement, event);
             statement.executeUpdate();
         } catch (SQLException e) {
-            throw new RuntimeException("Could not save the event " + event.getEventId()
+            throw new DatabaseException("Could not save the event " + event.getEventId()
                     + " in the database: " + e.getMessage(), e);
         }
     }
@@ -113,7 +115,7 @@ public class EventDAO {
             statement.setString(index++, event.getEventId());
             statement.executeUpdate();
         } catch (SQLException e) {
-            throw new RuntimeException("Could not update the event " + event.getEventId()
+            throw new DatabaseException("Could not update the event " + event.getEventId()
                     + " in the database: " + e.getMessage(), e);
         }
     }
@@ -124,7 +126,7 @@ public class EventDAO {
     private Event createEvent(String type, String eventId, String title, String description,
                               LocalDate date, LocalTime start, LocalTime end, int capacity,
                               ParticipationType participation, EventScope scope,
-                              String department, int year, ArrayList<StaffRole> staffRoles,
+                              String department, int year, List<StaffRole> staffRoles,
                               Room room, GuestSpeaker speaker) {
         if (type.equals("Workshop")) {
             return new Workshop(eventId, title, description, date, start, end, capacity,
@@ -139,7 +141,7 @@ public class EventDAO {
     }
 
     // Finds the shared Room object with the given name (or null if unknown).
-    private Room findRoom(ArrayList<Room> rooms, String roomName) {
+    private Room findRoom(List<Room> rooms, String roomName) {
         for (Room room : rooms) {
             if (room.getRoomName().equals(roomName)) return room;
         }
@@ -148,7 +150,7 @@ public class EventDAO {
 
     // Turns "LIBRARIAN,CHEF" back into a list of StaffRole values.
     // An empty text means "no special roles selected".
-    private ArrayList<StaffRole> readStaffRoles(String storedRoles) {
+    private List<StaffRole> readStaffRoles(String storedRoles) {
         ArrayList<StaffRole> roles = new ArrayList<>();
         if (storedRoles != null && !storedRoles.isEmpty()) {
             for (String name : storedRoles.split(",")) {
@@ -159,7 +161,7 @@ public class EventDAO {
     }
 
     // Turns the list of staff roles into one text column, for example "LIBRARIAN,CHEF".
-    private String writeStaffRoles(ArrayList<StaffRole> roles) {
+    private String writeStaffRoles(List<StaffRole> roles) {
         StringBuilder text = new StringBuilder();
         for (int i = 0; i < roles.size(); i++) {
             if (i > 0) text.append(",");
