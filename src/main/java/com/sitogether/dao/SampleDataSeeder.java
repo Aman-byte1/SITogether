@@ -17,6 +17,7 @@ import com.sitogether.service.EventManager;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.ArrayList;
+import java.util.List;
 
 // SampleDataSeeder fills an empty database with the same demonstration data
 // the old console version created on every start: four students, six staff
@@ -33,8 +34,8 @@ public class SampleDataSeeder {
 
     // Fills the lists in memory. The caller (AppContext) saves everything
     // into the database afterwards.
-    public static void seed(ArrayList<Student> students, ArrayList<Staff> staffMembers,
-                            ArrayList<Room> rooms, EventManager eventManager) {
+    public static void seed(List<Student> students, List<Staff> staffMembers,
+                            List<Room> rooms, EventManager eventManager) {
         // Students with IDs in the SIT format SIT-ST-YYYY-NNNNN.
         students.add(new Student("SIT-ST-2029-00145", "Abel Bekele", "AI", 2));
         students.add(new Student("SIT-ST-2029-00088", "Sara Tadesse", "AI", 2));
