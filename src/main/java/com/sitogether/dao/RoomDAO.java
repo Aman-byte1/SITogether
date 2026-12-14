@@ -1,6 +1,7 @@
 package com.sitogether.dao;
 
 import com.sitogether.enums.RoomType;
+import com.sitogether.exception.DatabaseException;
 import com.sitogether.model.Room;
 
 import java.sql.Connection;
@@ -31,7 +32,7 @@ public class RoomDAO {
                         RoomType.valueOf(result.getString("room_type"))));
             }
         } catch (SQLException e) {
-            throw new RuntimeException("Could not load the rooms from the database: " + e.getMessage(), e);
+            throw new DatabaseException("Could not load the rooms from the database: " + e.getMessage(), e);
         }
         return rooms;
     }
@@ -44,7 +45,7 @@ public class RoomDAO {
             statement.setString(3, room.getRoomType().name());
             statement.executeUpdate();
         } catch (SQLException e) {
-            throw new RuntimeException("Could not save the room " + room.getRoomName()
+            throw new DatabaseException("Could not save the room " + room.getRoomName()
                     + " in the database: " + e.getMessage(), e);
         }
     }
