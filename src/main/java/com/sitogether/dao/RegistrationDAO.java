@@ -2,6 +2,7 @@ package com.sitogether.dao;
 
 import com.sitogether.enums.AttendanceStatus;
 import com.sitogether.enums.RegistrationStatus;
+import com.sitogether.exception.DatabaseException;
 import com.sitogether.model.Event;
 import com.sitogether.model.Participant;
 import com.sitogether.model.Registration;
@@ -13,6 +14,7 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;
+import java.util.List;
 
 // RegistrationDAO loads and saves the registrations of an event.
 //
@@ -36,8 +38,8 @@ public class RegistrationDAO {
     // Loads all registrations and attaches them to their events.
     // students and staffMembers are needed to connect each registration
     // with its participant object.
-    public void loadAll(ArrayList<Event> events, ArrayList<Student> students,
-                        ArrayList<Staff> staffMembers) {
+    public void loadAll(List<Event> events, List<Student> students,
+                        List<Staff> staffMembers) {
         String sql = "SELECT reg_id, event_id, participant_id, status, attendance "
                 + "FROM registrations ORDER BY reg_id";
         try (PreparedStatement statement = connection.prepareStatement(sql);
@@ -55,7 +57,7 @@ public class RegistrationDAO {
                 event.getRegistrations().add(registration);
             }
         } catch (SQLException e) {
-            throw new RuntimeException("Could not load the registrations from the database: "
+            throw new DatabaseException("Could not load the registrations from the database: "
                     + e.getMessage(), e);
         }
     }
@@ -93,7 +95,7 @@ public class RegistrationDAO {
             } catch (SQLException rollbackError) {
                 // nothing more we can do here; the original error is reported below
             }
-            throw new RuntimeException("Could not save the registrations of event "
+            throw new DatabaseException("Could not save the registrations of event "
                     + event.getEventId() + ": " + e.getMessage(), e);
         } finally {
             try {
@@ -106,7 +108,7 @@ public class RegistrationDAO {
 
     // ---------- helpers ----------
 
-    private Event findEvent(ArrayList<Event> events, String eventId) {
+    private Event findEvent(List<Event> events, String eventId) {
         for (Event event : events) {
             if (event.getEventId().equals(eventId)) return event;
         }
@@ -115,8 +117,8 @@ public class RegistrationDAO {
 
     // A participant can be a student or a staff member; the ID prefixes
     // (SIT-ST-... / SIT-SF-...) never overlap.
-    private Participant findParticipant(ArrayList<Student> students,
-                                        ArrayList<Staff> staffMembers, String participantId) {
+    private Participant findParticipant(List<Student> students,
+                                        List<Staff> staffMembers, String participantId) {
         for (Student student : students) {
             if (student.getParticipantId().equals(participantId)) return student;
         }
