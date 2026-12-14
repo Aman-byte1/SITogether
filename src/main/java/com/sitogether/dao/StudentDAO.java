@@ -1,5 +1,6 @@
 package com.sitogether.dao;
 
+import com.sitogether.exception.DatabaseException;
 import com.sitogether.model.Student;
 
 import java.sql.Connection;
@@ -31,7 +32,7 @@ public class StudentDAO {
                         result.getInt("year")));
             }
         } catch (SQLException e) {
-            throw new RuntimeException("Could not load the students from the database: " + e.getMessage(), e);
+            throw new DatabaseException("Could not load the students from the database: " + e.getMessage(), e);
         }
         return students;
     }
@@ -46,7 +47,7 @@ public class StudentDAO {
             statement.setInt(4, student.getYear());
             statement.executeUpdate();
         } catch (SQLException e) {
-            throw new RuntimeException("Could not save the student " + student.getParticipantId()
+            throw new DatabaseException("Could not save the student " + student.getParticipantId()
                     + " in the database: " + e.getMessage(), e);
         }
     }
