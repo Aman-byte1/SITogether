@@ -1,6 +1,7 @@
 package com.sitogether.dao;
 
 import com.sitogether.enums.StaffRole;
+import com.sitogether.exception.DatabaseException;
 import com.sitogether.model.Staff;
 
 import java.sql.Connection;
@@ -29,7 +30,7 @@ public class StaffDAO {
                         StaffRole.valueOf(result.getString("role"))));
             }
         } catch (SQLException e) {
-            throw new RuntimeException("Could not load the staff members from the database: " + e.getMessage(), e);
+            throw new DatabaseException("Could not load the staff members from the database: " + e.getMessage(), e);
         }
         return staffMembers;
     }
@@ -42,7 +43,7 @@ public class StaffDAO {
             statement.setString(3, staff.getRole().name());
             statement.executeUpdate();
         } catch (SQLException e) {
-            throw new RuntimeException("Could not save the staff member " + staff.getParticipantId()
+            throw new DatabaseException("Could not save the staff member " + staff.getParticipantId()
                     + " in the database: " + e.getMessage(), e);
         }
     }
