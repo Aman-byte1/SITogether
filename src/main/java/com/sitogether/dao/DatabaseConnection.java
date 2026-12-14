@@ -1,5 +1,7 @@
 package com.sitogether.dao;
 
+import com.sitogether.exception.DatabaseException;
+
 import java.io.File;
 import java.sql.Connection;
 import java.sql.DriverManager;
@@ -14,26 +16,33 @@ import java.sql.Statement;
 // this class for the connection instead of opening its own.
 public class DatabaseConnection {
     // The database file is created in the folder the application is started
-    // from. For tests another file can be chosen with -Dsitogether.db=...
-    private static final String DB_FILE = System.getProperty("sitogether.db", "sitogether.db");
-
+    // from. For tests another file can be chosen with the system property
+    // sitogether.db. The property is read when the FIRST connection is
+    // opened (not when the class is loaded), so a test can point each test
+    // class to its own temporary database file.
     private static DatabaseConnection instance;
     private final Connection connection;
 
     private DatabaseConnection() {
+        this(System.getProperty("sitogether.db", "sitogether.db"));
+    }
+
+    // Opens (or creates) the database file at the given path and creates
+    // the tables. Used by getInstance(); tests use it for temporary files.
+    DatabaseConnection(String dbFile) {
         try {
             // Make sure the folder for the database file exists (only relevant
             // when a custom path with folders is given).
-            File dbFile = new File(DB_FILE);
-            if (dbFile.getParentFile() != null) {
-                dbFile.getParentFile().mkdirs();
+            File file = new File(dbFile);
+            if (file.getParentFile() != null) {
+                file.getParentFile().mkdirs();
             }
 
-            connection = DriverManager.getConnection("jdbc:sqlite:" + DB_FILE);
+            connection = DriverManager.getConnection("jdbc:sqlite:" + dbFile);
             createTables();
         } catch (SQLException e) {
-            throw new RuntimeException(
-                    "Could not open the SITogether database (" + DB_FILE + "): " + e.getMessage(), e);
+            throw new DatabaseException(
+                    "Could not open the SITogether database (" + dbFile + "): " + e.getMessage(), e);
         }
     }
 
