@@ -20,6 +20,7 @@ import com.sitogether.service.RegistrationManager;
 import com.sitogether.service.RoomManager;
 
 import java.util.ArrayList;
+import java.util.List;
 
 // AppContext holds everything the whole application shares:
 // the lists of students, staff, rooms and events, the three manager
@@ -32,6 +33,13 @@ import java.util.ArrayList;
 // 2. it saves the change in the database afterwards.
 // That way the rules stay in the service classes and the database
 // classes stay free of business logic.
+//
+// Rule violations (RegistrationException, EventNotFoundException,
+// RoomConflictException) and database failures (DatabaseException)
+// travel to the screens as exceptions. The screens catch them and show
+// one readable message - a rule message goes to the status line, a
+// technical failure goes to an error dialog. No stack trace is ever
+// shown to a user.
 public class AppContext {
     private final ArrayList<Student> students = new ArrayList<>();
     private final ArrayList<Staff> staffMembers = new ArrayList<>();
@@ -82,10 +90,10 @@ public class AppContext {
 
     // ---------- read access for the screens ----------
 
-    public ArrayList<Student> getStudents() { return students; }
-    public ArrayList<Staff> getStaffMembers() { return staffMembers; }
-    public ArrayList<Event> getEvents() { return events; }
-    public ArrayList<Room> getRooms() { return rooms; }
+    public List<Student> getStudents() { return students; }
+    public List<Staff> getStaffMembers() { return staffMembers; }
+    public List<Event> getEvents() { return events; }
+    public List<Room> getRooms() { return rooms; }
     public EventManager getEventManager() { return eventManager; }
     public RegistrationManager getRegistrationManager() { return registrationManager; }
     public RoomManager getRoomManager() { return roomManager; }
@@ -127,15 +135,22 @@ public class AppContext {
 
     // Publishes a new event. For mandatory events the manager enrolls every
     // eligible participant right away, so the registrations are saved too.
+    // The room availability is validated HERE (not only in the form), so a
+    // booking conflict can never reach the database.
     public void publishEvent(Event event) {
+        roomManager.validateAvailable(event.getRoom(), event.getDate(),
+                event.getStartTime(), event.getEndTime(), event);
         eventManager.publish(event);
         eventDAO.insert(event);
         registrationDAO.saveAllForEvent(event);
     }
 
     // Saves changes to an event's details (title, description, schedule,
-    // room, capacity, guest speaker).
+    // room, capacity, guest speaker). The room slot is validated again
+    // with the event's own booking ignored.
     public void updateEventDetails(Event event) {
+        roomManager.validateAvailable(event.getRoom(), event.getDate(),
+                event.getStartTime(), event.getEndTime(), event);
         eventDAO.update(event);
     }
 
@@ -145,9 +160,14 @@ public class AppContext {
     }
 
     // Registers a participant for an optional event (confirmed or waitlisted).
+    // The event ID is resolved through the manager first: an unknown event
+    // throws an EventNotFoundException instead of failing somewhere deeper.
+    // RegistrationException (duplicate, audience, closed event...) and
+    // DatabaseException reach the screen as exceptions.
     public String registerForEvent(Event event, Participant participant) {
-        String message = registrationManager.registerParticipant(event, participant);
-        registrationDAO.saveAllForEvent(event);
+        Event managedEvent = eventManager.requireEvent(event.getEventId());
+        String message = registrationManager.registerParticipant(managedEvent, participant);
+        registrationDAO.saveAllForEvent(managedEvent);
         return message;
     }
 
@@ -155,8 +175,9 @@ public class AppContext {
     // participant cancels, the first waitlisted participant is promoted;
     // both changes are saved together.
     public String cancelRegistration(Event event, Participant participant) {
-        String message = registrationManager.cancelRegistration(event, participant);
-        registrationDAO.saveAllForEvent(event);
+        Event managedEvent = eventManager.requireEvent(event.getEventId());
+        String message = registrationManager.cancelRegistration(managedEvent, participant);
+        registrationDAO.saveAllForEvent(managedEvent);
         return message;
     }
 
