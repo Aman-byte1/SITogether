@@ -9,6 +9,7 @@ import com.sitogether.model.Registration;
 import com.sitogether.model.Room;
 import com.sitogether.model.Staff;
 import com.sitogether.model.Student;
+import com.sitogether.util.CollectionSortUtil;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
@@ -292,9 +293,14 @@ public class AdminScreen extends BorderPane {
         table.getColumns().setAll(idColumn, nameColumn, roleColumn);
     }
 
+    // Fills the two people tables. Both lists are sorted alphabetically
+    // with Comparator<Participant> (CollectionSortUtil), so the
+    // administrator always sees the same, predictable order.
     private void refreshPeople() {
-        studentsTable.getItems().setAll(app.getContext().getStudents());
-        staffTable.getItems().setAll(app.getContext().getStaffMembers());
+        studentsTable.getItems().setAll(
+                CollectionSortUtil.participantsSortedByName(app.getContext().getStudents()));
+        staffTable.getItems().setAll(
+                CollectionSortUtil.participantsSortedByName(app.getContext().getStaffMembers()));
     }
 
     private void addStaffMember() {
