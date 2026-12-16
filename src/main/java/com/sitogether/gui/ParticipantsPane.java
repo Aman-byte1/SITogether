@@ -18,6 +18,8 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 
+import java.util.Queue;
+
 // ParticipantsPane lets the coordinator pick an event and see its
 // confirmed participants and FIFO waitlist, and record attendance for
 // confirmed participants (present / absent / clear).
@@ -178,13 +180,18 @@ public class ParticipantsPane extends VBox {
                 + " | Confirmed: " + event.getConfirmedCount()
                 + " | Waitlisted: " + event.getWaitlistCount());
 
+        // The waitlist is shown through the event's FIFO Queue (ArrayDeque):
+        // the first waiting participant is the head of the queue, so the
+        // table shows exactly the order in which promotions will happen.
+        Queue<Registration> waitlist = event.waitlistQueue();
         int position = 0;
+        while (!waitlist.isEmpty()) {
+            position++;
+            waitlistRows.add(new RegistrationRow(waitlist.poll(), position));
+        }
         for (Registration registration : event.getRegistrations()) {
             if (registration.getStatus() == RegistrationStatus.CONFIRMED) {
                 confirmedRows.add(new RegistrationRow(registration, 0));
-            } else if (registration.getStatus() == RegistrationStatus.WAITLISTED) {
-                position++;
-                waitlistRows.add(new RegistrationRow(registration, position));
             }
         }
     }
