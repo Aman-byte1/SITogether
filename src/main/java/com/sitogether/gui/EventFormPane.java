@@ -30,6 +30,7 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.List;
 
 // EventFormPane is the form the coordinator uses to publish a new event
 // and to edit an existing one. The same layout is reused for both jobs:
@@ -376,7 +377,7 @@ public class EventFormPane extends VBox {
         return roles;
     }
 
-    private void selectRoles(ArrayList<StaffRole> roles) {
+    private void selectRoles(List<StaffRole> roles) {
         int index = 0;
         for (javafx.scene.Node node : rolesPane.getChildren()) {
             ((CheckBox) node).setSelected(roles.contains(StaffRole.values()[index]));
