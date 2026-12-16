@@ -4,10 +4,12 @@ import com.sitogether.app.SitogetherApp;
 import com.sitogether.enums.EventStatus;
 import com.sitogether.enums.ParticipationType;
 import com.sitogether.enums.RegistrationStatus;
+import com.sitogether.exception.RegistrationException;
 import com.sitogether.model.Event;
 import com.sitogether.model.Participant;
 import com.sitogether.model.Registration;
 import com.sitogether.model.Student;
+import com.sitogether.util.CollectionSortUtil;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
@@ -25,6 +27,8 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
 
 // ParticipantScreen is used by students AND staff members (the console
 // version had one shared participant menu too). It shows the upcoming
@@ -235,19 +239,24 @@ public class ParticipantScreen extends BorderPane {
         refreshDetails();
     }
 
-    // Fills the upcoming events table; keyword filters by title.
+    // Fills the upcoming events table.
+    // 1. The (partial) title search is a generic linear search: the manager
+    //    method uses CollectionSearchUtil.findAll with a Predicate<Event>.
+    // 2. A UPCOMING status alone is not enough: an event whose date is
+    //    already over must not be presented as upcoming, even when its
+    //    status was never changed from UPCOMING.
+    // 3. The shown list is sorted by date with Comparator<Event>, so the
+    //    nearest event appears first.
     private void refreshEventsTable(String keyword) {
-        shownEvents.clear();
-        for (Event event : app.getContext().getEvents()) {
+        // Build the filtered upcoming list, then replace the table content
+        // with the date-sorted copy (nearest event first).
+        List<Event> upcoming = new ArrayList<>();
+        for (Event event : app.getContext().getEventManager().searchEventsByTitle(keyword)) {
             if (event.getStatus() != EventStatus.UPCOMING) continue;
-            // A UPCOMING status alone is not enough: an event whose date is
-            // already over must not be presented as upcoming, even when its
-            // status was never changed from UPCOMING.
             if (event.getDate().isBefore(LocalDate.now())) continue;
-            if (keyword != null && !keyword.isEmpty()
-                    && !event.getTitle().toLowerCase().contains(keyword.toLowerCase())) continue;
-            shownEvents.add(event);
+            upcoming.add(event);
         }
+        shownEvents.setAll(CollectionSortUtil.eventsSortedByDate(upcoming));
     }
 
     private void refreshMyEvents() {
@@ -297,7 +306,15 @@ public class ParticipantScreen extends BorderPane {
             String message = app.getContext()
                     .registerForEvent(selectedEvent, participant);
             actionStatus.setText(message);
+        } catch (RegistrationException e) {
+            // A rule of the registration (duplicate, audience, closed event):
+            // shown as a normal message in the status line.
+            actionStatus.setText(e.getMessage());
         } catch (RuntimeException e) {
+            // An unknown event (EventNotFoundException) or a technical
+            // failure (DatabaseException): clear error dialog without a
+            // stack trace. Both are subclasses of RuntimeException, and
+            // the registration rules were already handled above.
             DialogHelper.error("The registration could not be saved: " + e.getMessage());
         }
         refreshAll();
@@ -313,7 +330,11 @@ public class ParticipantScreen extends BorderPane {
             String message = app.getContext()
                     .cancelRegistration(selectedEvent, participant);
             actionStatus.setText(message);
+        } catch (RegistrationException e) {
+            actionStatus.setText(e.getMessage());
         } catch (RuntimeException e) {
+            // EventNotFoundException or DatabaseException: clear error
+            // dialog without a stack trace.
             DialogHelper.error("The cancellation could not be saved: " + e.getMessage());
         }
         refreshAll();
