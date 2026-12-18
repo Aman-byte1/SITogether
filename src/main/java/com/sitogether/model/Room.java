@@ -3,25 +3,22 @@ package com.sitogether.model;
 import com.sitogether.enums.RoomType;
 
 public class Room {
-    private String roomId;
-    private RoomType type;
+    private String roomName;
     private int capacity;
+    private RoomType roomType;
 
-    public Room(String roomId, RoomType type, int capacity) {
-        this.roomId = roomId;
-        this.type = type;
+    public Room(String roomName, int capacity, RoomType roomType) {
+        this.roomName = roomName;
         this.capacity = capacity;
+        this.roomType = roomType;
     }
 
-    public String getRoomId() {
-        return roomId;
-    }
+    public String getRoomName() { return roomName; }
+    public int getCapacity() { return capacity; }
+    public RoomType getRoomType() { return roomType; }
 
-    public RoomType getType() {
-        return type;
-    }
-
-    public int getCapacity() {
-        return capacity;
+    @Override
+    public String toString() {
+        return roomName + " | " + roomType + " | Capacity: " + capacity;
     }
 }

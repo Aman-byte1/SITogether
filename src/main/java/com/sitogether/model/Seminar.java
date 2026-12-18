@@ -1,24 +1,27 @@
 package com.sitogether.model;
 
 import com.sitogether.enums.EventScope;
-import com.sitogether.enums.EventStatus;
 import com.sitogether.enums.ParticipationType;
+import com.sitogether.enums.StaffRole;
 
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.util.ArrayList;
+
+// A seminar is a formal talk or presentation, often with a guest speaker.
 public class Seminar extends Event {
-    private String speaker;
-    private boolean requiresRegistration;
-
-    public Seminar(String eventId, String title, String description, EventScope scope, EventStatus status, ParticipationType participationType, int capacity, String speaker, boolean requiresRegistration) {
-        super(eventId, title, description, scope, status, participationType, capacity);
-        this.speaker = speaker;
-        this.requiresRegistration = requiresRegistration;
+    public Seminar(String eventId, String title, String description, LocalDate date,
+                   LocalTime startTime, LocalTime endTime, int capacity,
+                   ParticipationType participationType, EventScope eventScope,
+                   String targetDepartment, int targetYear, ArrayList<StaffRole> targetStaffRoles,
+                   Room room, GuestSpeaker guestSpeaker) {
+        super(eventId, title, description, date, startTime, endTime, capacity,
+                participationType, eventScope, targetDepartment, targetYear,
+                targetStaffRoles, room, guestSpeaker);
     }
 
-    public String getSpeaker() {
-        return speaker;
-    }
-
-    public boolean isRequiresRegistration() {
-        return requiresRegistration;
+    @Override
+    public String getEventType() {
+        return "Seminar";
     }
 }

@@ -1,111 +1,95 @@
 package com.sitogether.service;
 
-import com.sitogether.model.Event;
-import com.sitogether.model.Registration;
-import com.sitogether.model.Student;
+import com.sitogether.enums.EventStatus;
+import com.sitogether.enums.ParticipationType;
 import com.sitogether.enums.RegistrationStatus;
-import com.sitogether.enums.AttendanceStatus;
-import java.util.UUID;
-import com.sitogether.enums.EventScope;
+import com.sitogether.model.Event;
+import com.sitogether.model.Participant;
+import com.sitogether.model.Registration;
+import com.sitogether.model.Staff;
+import com.sitogether.model.Student;
 
 import java.util.ArrayList;
-import java.util.List;
-import java.util.Optional;
 
+// RegistrationManager contains the rules for registering and cancelling.
+// The same rules work for students and staff because both are Participants.
 public class RegistrationManager {
-    private List<Registration> registrations;
 
-    public RegistrationManager() {
-        this.registrations = new ArrayList<>();
-    }
-
-    public void registerStudent(Student student, Event event) {
-        String registrationId = UUID.randomUUID().toString();
-        Registration registration = new Registration(registrationId, student, event, RegistrationStatus.ACTIVE);
-        registrations.add(registration);
-
-        // Automatic mandatory enrollment
-        if (event.getScope() == EventScope.MANDATORY) {
-            registration.setStatus(RegistrationStatus.ACTIVE);
+    // Tries to register a participant for an optional event.
+    // Returns a message that the menu can print directly.
+    public String registerParticipant(Event event, Participant participant) {
+        if (event.getStatus() == EventStatus.CANCELLED) {
+            return "This event has been cancelled, so registration is closed.";
         }
+        if (event.getStatus() == EventStatus.COMPLETED) {
+            return "This event is already completed, so registration is closed.";
+        }
+        if (event.getParticipationType() == ParticipationType.MANDATORY) {
+            return "This is a mandatory event. Eligible participants are enrolled automatically.";
+        }
+        if (!participant.isEligibleFor(event)) {
+            return "You are not in the audience for this event, so you cannot register.";
+        }
+        if (event.findRegistration(participant.getParticipantId()) != null) {
+            return "You already have a place in this event.";
+        }
+
+        if (event.getAvailableSeats() > 0) {
+            event.addRegistration(participant, RegistrationStatus.CONFIRMED);
+            return "Registration confirmed. See you at " + event.getTitle() + "!";
+        }
+        event.addRegistration(participant, RegistrationStatus.WAITLISTED);
+        int position = event.getWaitlistPosition(participant.getParticipantId());
+        return "The event is full. You are number " + position + " on the waitlist.";
     }
 
-    public Optional<Registration> getRegistration(String registrationId) {
-        return registrations.stream()
-                .filter(r -> r.getRegistrationId().equals(registrationId))
-                .findFirst();
+    // Cancels the active place (confirmed or waitlisted) of a participant.
+    // Note: the promotion message never mentions another participant's name,
+    // because students must not see other participants' details.
+    public String cancelRegistration(Event event, Participant participant) {
+        if (event.getParticipationType() == ParticipationType.MANDATORY) {
+            return "This is a mandatory event. Your enrollment cannot be cancelled here.";
+        }
+        Registration registration = event.findRegistration(participant.getParticipantId());
+        if (registration == null) {
+            return "You do not have an active place in this event.";
+        }
+        boolean wasConfirmed = registration.getStatus() == RegistrationStatus.CONFIRMED;
+        Participant promoted = event.cancelRegistration(participant.getParticipantId());
+
+        if (wasConfirmed && promoted != null) {
+            return "Your place was cancelled. The first participant on the waitlist has been promoted.";
+        }
+        if (wasConfirmed) {
+            return "Your place was cancelled.";
+        }
+        return "Your waitlist place was cancelled.";
     }
 
-    public List<Registration> getRegistrationsByStudent(Student student) {
-        List<Registration> result = new ArrayList<>();
-        for (Registration r : registrations) {
-            if (r.getStudent().getStudentId().equals(student.getStudentId())) {
-                result.add(r);
+    // For mandatory events: every eligible student and staff member is
+    // enrolled automatically with a confirmed place. No waitlist is used.
+    public void enrollMandatoryParticipants(Event event, ArrayList<Student> students,
+                                            ArrayList<Staff> staff) {
+        for (Student student : students) {
+            if (event.isStudentEligible(student)) {
+                event.addRegistration(student, RegistrationStatus.CONFIRMED);
             }
         }
-        return result;
-    }
-
-    public List<Registration> getRegistrationsByEvent(Event event) {
-        List<Registration> result = new ArrayList<>();
-        for (Registration r : registrations) {
-            if (r.getEvent().getEventId().equals(event.getEventId())) {
-                result.add(r);
+        for (Staff member : staff) {
+            if (event.isStaffEligible(member)) {
+                event.addRegistration(member, RegistrationStatus.CONFIRMED);
             }
         }
-        return result;
     }
 
-    public boolean unregisterStudent(String registrationId) {
-        return registrations.removeIf(r -> r.getRegistrationId().equals(registrationId));
-    }
-
-    public List<Registration> getWaitlistEntries(Event event) {
-        List<Registration> waitlist = new ArrayList<>();
-        for (Registration r : registrations) {
-            if (r.getEvent().getEventId().equals(event.getEventId())
-                    && r.getStatus() == RegistrationStatus.WAITLIST) {
-                waitlist.add(r);
+    // Finds the confirmed registration of a participant, used for attendance.
+    public Registration findRegistration(Event event, String participantId) {
+        for (Registration registration : event.getRegistrations()) {
+            if (registration.getParticipant().getParticipantId().equalsIgnoreCase(participantId)
+                    && registration.getStatus() == RegistrationStatus.CONFIRMED) {
+                return registration;
             }
-        }
-        return waitlist;
-    }
-
-    public int getEnrolledCount(Event event) {
-        int count = 0;
-        for (Registration r : registrations) {
-            if (r.getEvent().getEventId().equals(event.getEventId())
-                    && r.getStatus() == RegistrationStatus.ACTIVE) {
-                count++;
-            }
-        }
-        return count;
-    }
-
-    public void markAttendance(String registrationId, AttendanceStatus status) {
-        Optional<Registration> optReg = getRegistration(registrationId);
-        if (optReg.isPresent()) {
-            optReg.get().setAttendance(status);
-        }
-    }
-
-    public AttendanceStatus getAttendance(String registrationId) {
-        Optional<Registration> optReg = getRegistration(registrationId);
-        if (optReg.isPresent()) {
-            return optReg.get().getAttendance();
         }
         return null;
-    }
-
-    public RegistrationStatus getRegistrationStatus(String registrationId) {
-        Optional<Registration> optReg = getRegistration(registrationId);
-        if (optReg.isPresent()) {
-            return optReg.get().getStatus();
-        }
-        return null;
-    }
-
-    public int getTotalRegistrationCount() {
-        return registrations.size();
     }
 }

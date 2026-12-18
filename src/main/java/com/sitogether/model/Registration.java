@@ -1,48 +1,25 @@
 package com.sitogether.model;
 
-import com.sitogether.enums.RegistrationStatus;
 import com.sitogether.enums.AttendanceStatus;
+import com.sitogether.enums.RegistrationStatus;
 
+// A registration connects one participant (student or staff) with one event.
+// It stores the registration status and the attendance status.
 public class Registration {
-    private String registrationId;
-    private Student student;
-    private Event event;
+    private Participant participant;
     private RegistrationStatus status;
-    private AttendanceStatus attendance;
+    private AttendanceStatus attendanceStatus;
 
-    public Registration(String registrationId, Student student, Event event, RegistrationStatus status) {
-        this.registrationId = registrationId;
-        this.student = student;
-        this.event = event;
+    public Registration(Participant participant, RegistrationStatus status) {
+        this.participant = participant;
         this.status = status;
-        this.attendance = AttendanceStatus.EXCUSED;
+        this.attendanceStatus = AttendanceStatus.NOT_RECORDED;
     }
 
-    public String getRegistrationId() {
-        return registrationId;
-    }
+    public Participant getParticipant() { return participant; }
+    public RegistrationStatus getStatus() { return status; }
+    public AttendanceStatus getAttendanceStatus() { return attendanceStatus; }
 
-    public Student getStudent() {
-        return student;
-    }
-
-    public Event getEvent() {
-        return event;
-    }
-
-    public RegistrationStatus getStatus() {
-        return status;
-    }
-
-    public void setStatus(RegistrationStatus status) {
-        this.status = status;
-    }
-
-    public AttendanceStatus getAttendance() {
-        return attendance;
-    }
-
-    public void setAttendance(AttendanceStatus attendance) {
-        this.attendance = attendance;
-    }
+    public void setStatus(RegistrationStatus status) { this.status = status; }
+    public void setAttendanceStatus(AttendanceStatus status) { this.attendanceStatus = status; }
 }
