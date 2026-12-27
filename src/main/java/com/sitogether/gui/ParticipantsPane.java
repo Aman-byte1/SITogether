@@ -4,6 +4,7 @@ import com.sitogether.app.AppContext;
 import com.sitogether.enums.AttendanceStatus;
 import com.sitogether.enums.EventStatus;
 import com.sitogether.enums.RegistrationStatus;
+import com.sitogether.exception.RegistrationException;
 import com.sitogether.model.Event;
 import com.sitogether.model.Registration;
 import javafx.beans.property.SimpleStringProperty;
@@ -38,6 +39,9 @@ public class ParticipantsPane extends VBox {
     private final Button clearButton = UITheme.cardSecondaryButton("Clear record");
     private final Label message = new Label("");
 
+    private String selectedEventId;
+    private boolean suppressComboAction;
+
     public ParticipantsPane(AppContext context) {
         this.context = context;
         setSpacing(12);
@@ -57,9 +61,14 @@ public class ParticipantsPane extends VBox {
         topRow.setAlignment(javafx.geometry.Pos.CENTER_LEFT);
         Label selectLabel = UITheme.formLabel("Event:");
         eventCombo.setMaxWidth(560);
-        eventCombo.setOnAction(e -> refresh());
+        eventCombo.setOnAction(e -> {
+            if (suppressComboAction) return;
+            Event selected = eventCombo.getValue();
+            selectedEventId = selected == null ? null : selected.getEventId();
+            refresh();
+        });
         Button refreshButton = UITheme.cardSecondaryButton("Refresh");
-        refreshButton.setOnAction(e -> refresh());
+        refreshButton.setOnAction(e -> manualRefresh());
         topRow.getChildren().addAll(selectLabel, eventCombo, refreshButton);
 
         buildConfirmedTable();
@@ -93,20 +102,71 @@ public class ParticipantsPane extends VBox {
     // Called by the coordinator screen when another tab wants to show
     // the participants of a specific event.
     public void showEvent(Event event) {
+        selectedEventId = event == null ? null : event.getEventId();
+        try {
+            context.reloadIfChanged();
+        } catch (RuntimeException e) {
+            message.setText("Could not reload the latest data: " + e.getMessage());
+        }
         refreshEventChoices();
-        eventCombo.setValue(event);
     }
 
-    // Reloads the event dropdown and the tables from the current data.
+    // Explicit Refresh button: always reloads the latest state from SQLite.
+    public void manualRefresh() {
+        try {
+            context.reloadFromDatabase();
+            refreshEventChoices();
+        } catch (RuntimeException e) {
+            message.setText("Could not reload participants from the database: " + e.getMessage());
+        }
+    }
+
+    // Called by automatic background refresh after AppContext applied a new
+    // snapshot. Skips updating while the dropdown popup is open so user
+    // selection is never interrupted.
+    public void refreshFromSync() {
+        if (eventCombo.isShowing()) {
+            return;
+        }
+        refreshEventChoices();
+    }
+
+    // Reloads the event dropdown and the tables from the current data while
+    // preserving the selected event and confirmed participant by ID.
     public void refreshEventChoices() {
-        Event previouslySelected = eventCombo.getValue();
-        eventChoices.setAll(context.getEvents());
-        if (previouslySelected != null && eventChoices.contains(previouslySelected)) {
-            eventCombo.setValue(previouslySelected);
-        } else if (!eventChoices.isEmpty()) {
-            eventCombo.setValue(eventChoices.get(0));
+        String desiredEventId = selectedEventId;
+        if (desiredEventId == null && eventCombo.getValue() != null) {
+            desiredEventId = eventCombo.getValue().getEventId();
+        }
+
+        suppressComboAction = true;
+        try {
+            eventChoices.setAll(context.getEvents());
+            Event match = findEventById(desiredEventId);
+            if (match != null) {
+                eventCombo.setValue(match);
+                selectedEventId = match.getEventId();
+            } else if (!eventChoices.isEmpty()) {
+                eventCombo.setValue(eventChoices.get(0));
+                selectedEventId = eventChoices.get(0).getEventId();
+            } else {
+                eventCombo.setValue(null);
+                selectedEventId = null;
+            }
+        } finally {
+            suppressComboAction = false;
         }
         refresh();
+    }
+
+    private Event findEventById(String eventId) {
+        if (eventId == null) return null;
+        for (Event event : eventChoices) {
+            if (event.getEventId().equalsIgnoreCase(eventId)) {
+                return event;
+            }
+        }
+        return null;
     }
 
     private void buildConfirmedTable() {
@@ -167,7 +227,16 @@ public class ParticipantsPane extends VBox {
     }
 
     private void refresh() {
-        Event event = eventCombo.getValue();
+        RegistrationRow previouslySelected = confirmedTable.getSelectionModel().getSelectedItem();
+        String selectedParticipantId = previouslySelected == null
+                ? null : previouslySelected.registration.getParticipant().getParticipantId();
+
+        Event currentSelection = eventCombo.getValue();
+        Event event = currentSelection == null ? null : context.findEvent(currentSelection.getEventId());
+        if (event == null) {
+            event = currentSelection;
+        }
+
         confirmedRows.clear();
         waitlistRows.clear();
         if (event == null) {
@@ -189,10 +258,21 @@ public class ParticipantsPane extends VBox {
             position++;
             waitlistRows.add(new RegistrationRow(waitlist.poll(), position));
         }
+
+        RegistrationRow rowToRestore = null;
         for (Registration registration : event.getRegistrations()) {
             if (registration.getStatus() == RegistrationStatus.CONFIRMED) {
-                confirmedRows.add(new RegistrationRow(registration, 0));
+                RegistrationRow row = new RegistrationRow(registration, 0);
+                confirmedRows.add(row);
+                if (selectedParticipantId != null
+                        && registration.getParticipant().getParticipantId()
+                        .equalsIgnoreCase(selectedParticipantId)) {
+                    rowToRestore = row;
+                }
             }
+        }
+        if (rowToRestore != null) {
+            confirmedTable.getSelectionModel().select(rowToRestore);
         }
     }
 
@@ -211,9 +291,11 @@ public class ParticipantsPane extends VBox {
             context.recordAttendance(row.registration, event, status);
             message.setText("Attendance recorded for "
                     + row.registration.getParticipant().getFullName() + ": " + status.name() + ".");
+        } catch (RegistrationException e) {
+            message.setText(e.getMessage());
         } catch (RuntimeException e) {
             message.setText("The attendance could not be saved: " + e.getMessage());
         }
-        refresh();
+        refreshEventChoices();
     }
 }

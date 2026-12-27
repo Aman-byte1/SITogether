@@ -1,6 +1,5 @@
 package com.sitogether.dao;
 
-import com.sitogether.exception.DatabaseException;
 import com.sitogether.model.Student;
 
 import java.sql.Connection;
@@ -13,13 +12,17 @@ import java.util.ArrayList;
 // It only moves data between the database and Student objects;
 // all rules (eligibility, enrollment...) stay in the service classes.
 public class StudentDAO {
-    private final Connection connection;
+    private final DatabaseConnection database;
 
     public StudentDAO(DatabaseConnection db) {
-        this.connection = db.getConnection();
+        this.database = db;
     }
 
     public ArrayList<Student> loadAll() {
+        return database.withReadLock("Could not load the students from the database", this::loadAll);
+    }
+
+    public ArrayList<Student> loadAll(Connection connection) throws SQLException {
         ArrayList<Student> students = new ArrayList<>();
         String sql = "SELECT student_id, full_name, department, year FROM students ORDER BY student_id";
         try (PreparedStatement statement = connection.prepareStatement(sql);
@@ -31,13 +34,17 @@ public class StudentDAO {
                         result.getString("department"),
                         result.getInt("year")));
             }
-        } catch (SQLException e) {
-            throw new DatabaseException("Could not load the students from the database: " + e.getMessage(), e);
         }
         return students;
     }
 
     public void insert(Student student) {
+        database.runInWriteTransaction(
+                "Could not save the student " + student.getParticipantId() + " in the database",
+                connection -> insert(connection, student));
+    }
+
+    public void insert(Connection connection, Student student) throws SQLException {
         String sql = "INSERT OR REPLACE INTO students (student_id, full_name, department, year) "
                 + "VALUES (?, ?, ?, ?)";
         try (PreparedStatement statement = connection.prepareStatement(sql)) {
@@ -46,9 +53,6 @@ public class StudentDAO {
             statement.setString(3, student.getDepartment());
             statement.setInt(4, student.getYear());
             statement.executeUpdate();
-        } catch (SQLException e) {
-            throw new DatabaseException("Could not save the student " + student.getParticipantId()
-                    + " in the database: " + e.getMessage(), e);
         }
     }
 }

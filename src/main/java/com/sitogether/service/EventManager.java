@@ -24,8 +24,8 @@ import java.util.Map;
 // fields are declared with the INTERFACE types List and Map, and only the
 // constructors choose the concrete implementation (ArrayList / HashMap).
 // The HashMap is a real index: it finds an event by its exact ID without
-// walking the whole list, and it is updated in the same places the list
-// is updated, so it can never drift out of sync.
+// walking the whole list, and it is rebuilt whenever AppContext reloads
+// fresh data from SQLite so it can never drift out of sync.
 public class EventManager {
     private final List<Event> events;
     private final List<Student> students;
@@ -42,17 +42,24 @@ public class EventManager {
         this.students = students;
         this.staff = staff;
         this.registrationManager = registrationManager;
+        rebuildIndex();
+    }
+
+    public List<Event> getEvents() { return events; }
+
+    // Rebuilds the HashMap index from the current events list after a
+    // reload from SQLite.
+    public synchronized void rebuildIndex() {
+        eventsById.clear();
         for (Event event : events) {
             eventsById.put(event.getEventId().toUpperCase(), event);
         }
     }
 
-    public List<Event> getEvents() { return events; }
-
     // Adds a new event to the list and to the ID index. If the event is
     // mandatory, every eligible student and staff member is enrolled
     // automatically.
-    public void publish(Event event) {
+    public synchronized void publish(Event event) {
         if (event.getParticipationType() == ParticipationType.MANDATORY) {
             registrationManager.enrollMandatoryParticipants(event, students, staff);
         }
@@ -68,7 +75,7 @@ public class EventManager {
     // participants, so the capacity grows by one for each new enrollment and
     // the participant count is never larger than the capacity.
     // Returns the list of events the participant was enrolled in.
-    public List<Event> enrollNewParticipantInMandatoryEvents(Participant newParticipant) {
+    public synchronized List<Event> enrollNewParticipantInMandatoryEvents(Participant newParticipant) {
         List<Event> enrolledEvents = new ArrayList<>();
         for (Event event : events) {
             if (event.getStatus() != EventStatus.UPCOMING) continue;
@@ -104,7 +111,8 @@ public class EventManager {
     // Finds an event by its exact ID with the HashMap index (case does not
     // matter, exactly like the old linear search). Returns null when the
     // ID is unknown.
-    public Event findById(String eventId) {
+    public synchronized Event findById(String eventId) {
+        if (eventId == null) return null;
         return eventsById.get(eventId.toUpperCase());
     }
 
@@ -114,8 +122,8 @@ public class EventManager {
     // so a wrong ID produces one clear error message instead of a
     // NullPointerException later.
     // (The exception is unchecked; the "throws" clause documents the intent.)
-    public Event requireEvent(String eventId) throws EventNotFoundException {
-        Event event = eventsById.get(eventId.toUpperCase());
+    public synchronized Event requireEvent(String eventId) throws EventNotFoundException {
+        Event event = findById(eventId);
         if (event == null) {
             throw new EventNotFoundException(
                     "No event exists with the ID \"" + eventId + "\".");
@@ -128,7 +136,7 @@ public class EventManager {
     // like the "Show all" button in the participant portal. The generic
     // findAll utility does the work - this method only builds the
     // condition, so the search loop is written only once in the project.
-    public List<Event> searchEventsByTitle(String keyword) {
+    public synchronized List<Event> searchEventsByTitle(String keyword) {
         if (keyword == null || keyword.isEmpty()) {
             return new ArrayList<>(events);
         }
@@ -140,18 +148,34 @@ public class EventManager {
     // The participant lookups use the same generic findFirst utility with
     // a condition for each type: the loop lives in CollectionSearchUtil,
     // the rule ("same ID, ignoring case") lives here.
-    public Student findStudent(String studentId) {
+    public synchronized Student findStudent(String studentId) {
         return CollectionSearchUtil.findFirst(students,
                 student -> student.getParticipantId().equalsIgnoreCase(studentId));
     }
 
-    public Staff findStaff(String staffId) {
+    public synchronized Staff findStaff(String staffId) {
         return CollectionSearchUtil.findFirst(staff,
                 member -> member.getParticipantId().equalsIgnoreCase(staffId));
     }
 
     // Event IDs are simple and readable: E1, E2, E3, ...
-    public String nextEventId() {
-        return "E" + (events.size() + 1);
+    // Uses the highest numeric suffix present in events so concurrent or
+    // non-contiguous IDs never collide.
+    public synchronized String nextEventId() {
+        int maxNumber = 0;
+        for (Event event : events) {
+            String id = event.getEventId();
+            if (id != null && id.length() >= 2 && Character.toUpperCase(id.charAt(0)) == 'E') {
+                try {
+                    int value = Integer.parseInt(id.substring(1));
+                    if (value > maxNumber) {
+                        maxNumber = value;
+                    }
+                } catch (NumberFormatException ignored) {
+                    // Ignore non-numeric IDs.
+                }
+            }
+        }
+        return "E" + (maxNumber + 1);
     }
 }

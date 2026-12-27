@@ -4,6 +4,7 @@ import com.sitogether.app.SitogetherApp;
 import com.sitogether.enums.AttendanceStatus;
 import com.sitogether.enums.EventStatus;
 import com.sitogether.enums.RegistrationStatus;
+import com.sitogether.exception.RoomConflictException;
 import com.sitogether.model.Event;
 import com.sitogether.model.Registration;
 import com.sitogether.model.Room;
@@ -32,7 +33,7 @@ import java.time.LocalDate;
 // AdministratorScreen gives the administrator the overview tools:
 // all events with status management, all students and staff, the rooms
 // with their schedules, and the registration and attendance summaries.
-public class AdminScreen extends BorderPane {
+public class AdminScreen extends BorderPane implements RefreshableScreen {
 
     private final SitogetherApp app;
     private final ObservableList<Event> eventRows = FXCollections.observableArrayList();
@@ -41,18 +42,30 @@ public class AdminScreen extends BorderPane {
     private final Label detailsTitle = UITheme.cardTitle("Event details");
     private final ObservableList<SummaryRow> summaryRows = FXCollections.observableArrayList();
     private final TableView<SummaryRow> summaryTable = new TableView<>(summaryRows);
+    private final TableView<Room> roomsTable = new TableView<>();
     private final ObservableList<RoomScheduleRow> scheduleRows = FXCollections.observableArrayList();
     private final TableView<RoomScheduleRow> scheduleTable = new TableView<>(scheduleRows);
     private final TableView<Student> studentsTable = new TableView<>();
     private final TableView<Staff> staffTable = new TableView<>();
     private final Label actionStatus = new Label("");
+    private final AutoRefreshScheduler autoRefresh;
     private Event selectedEvent;
+    private String selectedEventId;
+    private String selectedRoomName;
+    private boolean suppressEventSelection;
+    private boolean suppressRoomSelection;
 
     public AdminScreen(SitogetherApp app) {
         this.app = app;
         setTop(buildHeader());
         setCenter(buildTabs());
         refreshEvents();
+        autoRefresh = new AutoRefreshScheduler(this, app.getContext(), this::refreshEvents);
+    }
+
+    @Override
+    public void stopAutoRefresh() {
+        autoRefresh.stop();
     }
 
     private HBox buildHeader() {
@@ -102,7 +115,7 @@ public class AdminScreen extends BorderPane {
         completedButton.setOnAction(e -> changeStatus(EventStatus.COMPLETED));
         cancelledButton.setOnAction(e -> changeStatus(EventStatus.CANCELLED));
         Button refreshButton = UITheme.smallSecondaryButton("Refresh");
-        refreshButton.setOnAction(e -> refreshEvents());
+        refreshButton.setOnAction(e -> manualRefresh());
         toolbar.getChildren().addAll(statusLabel, upcomingButton, completedButton, cancelledButton, refreshButton);
 
         HBox content = new HBox(16);
@@ -112,7 +125,9 @@ public class AdminScreen extends BorderPane {
         eventsTable.setPlaceholder(new Label("No events have been published yet."));
         eventsTable.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY);
         eventsTable.getSelectionModel().selectedItemProperty().addListener((obs, old, event) -> {
+            if (suppressEventSelection) return;
             selectedEvent = event;
+            selectedEventId = event == null ? null : event.getEventId();
             refreshDetails();
         });
 
@@ -168,10 +183,33 @@ public class AdminScreen extends BorderPane {
         }
     }
 
+    private void manualRefresh() {
+        try {
+            app.getContext().reloadFromDatabase();
+            refreshEvents();
+        } catch (RuntimeException e) {
+            actionStatus.setText("Could not reload data from the database: " + e.getMessage());
+        }
+    }
+
     private void refreshEvents() {
-        eventRows.setAll(app.getContext().getEvents());
+        suppressEventSelection = true;
+        try {
+            eventRows.setAll(app.getContext().getEvents());
+            Event match = selectedEventId == null ? null : app.getContext().findEvent(selectedEventId);
+            selectedEvent = match;
+            if (match != null) {
+                eventsTable.getSelectionModel().select(match);
+            } else {
+                selectedEventId = null;
+                eventsTable.getSelectionModel().clearSelection();
+            }
+        } finally {
+            suppressEventSelection = false;
+        }
         refreshSummary();
         refreshPeople();
+        refreshRooms();
         refreshDetails();
     }
 
@@ -198,23 +236,17 @@ public class AdminScreen extends BorderPane {
             actionStatus.setText("This event already has the status " + newStatus + ". Nothing was changed.");
             return;
         }
-        if (newStatus == EventStatus.UPCOMING
-                && !app.getContext().getRoomManager().isAvailable(event.getRoom(),
-                        event.getDate(), event.getStartTime(), event.getEndTime(), event)) {
-            actionStatus.setText(event.getRoom().getRoomName()
-                    + " is now booked by another event at that time. The event cannot be reopened. "
-                    + "Change the room or the time first (coordinator screen).");
-            return;
-        }
         String action = newStatus == EventStatus.CANCELLED ? "cancel" : "change";
         if (!DialogHelper.confirm("Do you want to " + action + " the status of \""
                 + event.getTitle() + "\" from " + event.getStatus() + " to " + newStatus + "?")) {
             return;
         }
         try {
-            event.setStatus(newStatus);
-            app.getContext().changeEventStatus(event);
+            app.getContext().changeEventStatus(event, newStatus);
             actionStatus.setText("Status updated. " + event.getEventId() + " is now " + newStatus + ".");
+        } catch (RoomConflictException e) {
+            actionStatus.setText(e.getMessage()
+                    + " The event cannot be reopened. Change the room or the time first (coordinator screen).");
         } catch (RuntimeException e) {
             DialogHelper.error("The status change could not be saved: " + e.getMessage());
         }
@@ -231,7 +263,11 @@ public class AdminScreen extends BorderPane {
         VBox.setVgrow(peopleRow, Priority.ALWAYS);
 
         VBox studentsCard = UITheme.card();
-        studentsCard.getChildren().add(UITheme.cardTitle("Students"));
+        Button refreshPeopleButton = UITheme.cardSecondaryButton("Refresh");
+        refreshPeopleButton.setOnAction(e -> manualRefresh());
+        HBox studentsHeader = new HBox(12, UITheme.cardTitle("Students"), refreshPeopleButton);
+        studentsHeader.setAlignment(Pos.CENTER_LEFT);
+        studentsCard.getChildren().add(studentsHeader);
         buildStudentColumns(studentsTable);
         studentsTable.setPlaceholder(new Label("No students registered yet."));
         studentsTable.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY);
@@ -246,8 +282,9 @@ public class AdminScreen extends BorderPane {
         staffTable.setPlaceholder(new Label("No staff members registered yet."));
         staffTable.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY);
         VBox.setVgrow(staffTable, Priority.ALWAYS);
-        staffCard.getChildren().addAll(
-                new HBox(12, UITheme.cardTitle("Staff members"), addStaffButton), staffTable);
+        HBox staffHeader = new HBox(12, UITheme.cardTitle("Staff members"), addStaffButton);
+        staffHeader.setAlignment(Pos.CENTER_LEFT);
+        staffCard.getChildren().addAll(staffHeader, staffTable);
         HBox.setHgrow(staffCard, Priority.ALWAYS);
 
         peopleRow.getChildren().addAll(studentsCard, staffCard);
@@ -339,8 +376,11 @@ public class AdminScreen extends BorderPane {
         VBox.setVgrow(content, Priority.ALWAYS);
 
         VBox roomsCard = UITheme.card();
-        roomsCard.getChildren().add(UITheme.cardTitle("Rooms"));
-        TableView<Room> roomsTable = new TableView<>();
+        Button refreshRoomsButton = UITheme.cardSecondaryButton("Refresh");
+        refreshRoomsButton.setOnAction(e -> manualRefresh());
+        HBox roomsHeader = new HBox(12, UITheme.cardTitle("Rooms"), refreshRoomsButton);
+        roomsHeader.setAlignment(Pos.CENTER_LEFT);
+        roomsCard.getChildren().add(roomsHeader);
         buildRoomColumns(roomsTable);
         roomsTable.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY);
         VBox.setVgrow(roomsTable, Priority.ALWAYS);
@@ -357,24 +397,57 @@ public class AdminScreen extends BorderPane {
         HBox.setHgrow(scheduleCard, Priority.ALWAYS);
 
         roomsTable.getSelectionModel().selectedItemProperty().addListener((obs, old, room) -> {
-            scheduleRows.clear();
-            if (room == null) return;
-            for (Event event : app.getContext().getEvents()) {
-                // Only events that are still upcoming AND not yet over
-                // occupy a room slot in this schedule.
-                if (event.getRoom() == room && event.getStatus() == EventStatus.UPCOMING
-                        && !event.getDate().isBefore(LocalDate.now())) {
-                    scheduleRows.add(new RoomScheduleRow(event));
-                }
-            }
+            if (suppressRoomSelection) return;
+            selectedRoomName = room == null ? null : room.getRoomName();
+            refreshRoomSchedule(room);
         });
-
-        roomsTable.getItems().setAll(app.getContext().getRooms());
-        roomsTable.getSelectionModel().selectFirst();
 
         content.getChildren().addAll(roomsCard, scheduleCard);
         view.getChildren().add(content);
+        refreshRooms();
         return view;
+    }
+
+    private void refreshRooms() {
+        suppressRoomSelection = true;
+        Room selectedRoom = null;
+        try {
+            roomsTable.getItems().setAll(app.getContext().getRooms());
+            if (selectedRoomName != null) {
+                for (Room room : roomsTable.getItems()) {
+                    if (room.getRoomName().equals(selectedRoomName)) {
+                        selectedRoom = room;
+                        break;
+                    }
+                }
+            }
+            if (selectedRoom == null && !roomsTable.getItems().isEmpty()) {
+                selectedRoom = roomsTable.getItems().get(0);
+                selectedRoomName = selectedRoom.getRoomName();
+            }
+            if (selectedRoom != null) {
+                roomsTable.getSelectionModel().select(selectedRoom);
+            } else {
+                roomsTable.getSelectionModel().clearSelection();
+            }
+        } finally {
+            suppressRoomSelection = false;
+        }
+        refreshRoomSchedule(selectedRoom);
+    }
+
+    private void refreshRoomSchedule(Room room) {
+        scheduleRows.clear();
+        if (room == null) return;
+        for (Event event : app.getContext().getEvents()) {
+            // Only events that are still upcoming AND not yet over
+            // occupy a room slot in this schedule.
+            if (event.getRoom().getRoomName().equals(room.getRoomName())
+                    && event.getStatus() == EventStatus.UPCOMING
+                    && !event.getDate().isBefore(LocalDate.now())) {
+                scheduleRows.add(new RoomScheduleRow(event));
+            }
+        }
     }
 
     private void buildRoomColumns(TableView<Room> table) {
@@ -420,7 +493,7 @@ public class AdminScreen extends BorderPane {
         HBox topRow = new HBox(12);
         topRow.setAlignment(Pos.CENTER_LEFT);
         Button refreshButton = UITheme.cardSecondaryButton("Refresh");
-        refreshButton.setOnAction(e -> refreshSummary());
+        refreshButton.setOnAction(e -> manualRefresh());
         topRow.getChildren().addAll(
                 UITheme.cardTitle("Registration and attendance summary"),
                 refreshButton);

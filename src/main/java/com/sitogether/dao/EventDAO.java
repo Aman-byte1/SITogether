@@ -9,8 +9,8 @@ import com.sitogether.model.Event;
 import com.sitogether.model.GuestSpeaker;
 import com.sitogether.model.Room;
 import com.sitogether.model.Seminar;
-import com.sitogether.exception.DatabaseException;
 import com.sitogether.model.Workshop;
+import com.sitogether.util.EventIdComparator;
 
 import java.sql.Connection;
 import java.sql.PreparedStatement;
@@ -26,16 +26,21 @@ import java.util.List;
 // The guest speaker is stored in four columns of the event row itself,
 // because every speaker belongs to exactly one event.
 public class EventDAO {
-    private final Connection connection;
+    private final DatabaseConnection database;
 
     public EventDAO(DatabaseConnection db) {
-        this.connection = db.getConnection();
+        this.database = db;
     }
 
     // Loads all events. The rooms list must be the SAME list the whole
     // application uses, so each event gets the shared Room object of its
     // room name. That keeps the room conflict checks working after a restart.
     public List<Event> loadAll(List<Room> rooms) {
+        return database.withReadLock("Could not load the events from the database",
+                connection -> loadAll(connection, rooms));
+    }
+
+    public List<Event> loadAll(Connection connection, List<Room> rooms) throws SQLException {
         ArrayList<Event> events = new ArrayList<>();
         String sql = "SELECT event_id, event_type, title, description, date, start_time, end_time, "
                 + "capacity, participation, scope, target_department, target_year, target_staff_roles, "
@@ -63,13 +68,18 @@ public class EventDAO {
                 event.setStatus(EventStatus.valueOf(result.getString("status")));
                 events.add(event);
             }
-        } catch (SQLException e) {
-            throw new DatabaseException("Could not load the events from the database: " + e.getMessage(), e);
         }
+        events.sort(new EventIdComparator());
         return events;
     }
 
     public void insert(Event event) {
+        database.runInWriteTransaction(
+                "Could not save the event " + event.getEventId() + " in the database",
+                connection -> insert(connection, event));
+    }
+
+    public void insert(Connection connection, Event event) throws SQLException {
         String sql = "INSERT OR REPLACE INTO events (event_id, event_type, title, description, date, "
                 + "start_time, end_time, capacity, participation, scope, target_department, target_year, "
                 + "target_staff_roles, room_name, speaker_name, speaker_org, speaker_topic, speaker_contact, "
@@ -77,15 +87,18 @@ public class EventDAO {
         try (PreparedStatement statement = connection.prepareStatement(sql)) {
             fillEventStatement(statement, event);
             statement.executeUpdate();
-        } catch (SQLException e) {
-            throw new DatabaseException("Could not save the event " + event.getEventId()
-                    + " in the database: " + e.getMessage(), e);
         }
     }
 
     // Updates every editable column of an event (title, description, schedule,
     // room, capacity, speaker, status).
     public void update(Event event) {
+        database.runInWriteTransaction(
+                "Could not update the event " + event.getEventId() + " in the database",
+                connection -> update(connection, event));
+    }
+
+    public void update(Connection connection, Event event) throws SQLException {
         String sql = "UPDATE events SET event_type = ?, title = ?, description = ?, date = ?, "
                 + "start_time = ?, end_time = ?, capacity = ?, participation = ?, scope = ?, "
                 + "target_department = ?, target_year = ?, target_staff_roles = ?, room_name = ?, "
@@ -114,9 +127,6 @@ public class EventDAO {
             statement.setString(index++, event.getStatus().name());
             statement.setString(index++, event.getEventId());
             statement.executeUpdate();
-        } catch (SQLException e) {
-            throw new DatabaseException("Could not update the event " + event.getEventId()
-                    + " in the database: " + e.getMessage(), e);
         }
     }
 

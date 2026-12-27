@@ -2,7 +2,6 @@ package com.sitogether.dao;
 
 import com.sitogether.enums.AttendanceStatus;
 import com.sitogether.enums.RegistrationStatus;
-import com.sitogether.exception.DatabaseException;
 import com.sitogether.model.Event;
 import com.sitogether.model.Participant;
 import com.sitogether.model.Registration;
@@ -13,7 +12,6 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.util.ArrayList;
 import java.util.List;
 
 // RegistrationDAO loads and saves the registrations of an event.
@@ -22,17 +20,12 @@ import java.util.List;
 // rows are always written in the order they appear in the event's
 // registration list, and loaded again with ORDER BY reg_id. This is how
 // the FIFO waitlist order stays correct after closing and restarting
-// the application.
-//
-// One method (saveAllForEvent) writes the complete registration list of
-// an event: delete the old rows, insert the current ones. It is called
-// after every change (register, cancel, promotion, attendance) so the
-// database can never drift out of sync with the running program.
+// the application and across multiple running instances.
 public class RegistrationDAO {
-    private final Connection connection;
+    private final DatabaseConnection database;
 
     public RegistrationDAO(DatabaseConnection db) {
-        this.connection = db.getConnection();
+        this.database = db;
     }
 
     // Loads all registrations and attaches them to their events.
@@ -40,6 +33,17 @@ public class RegistrationDAO {
     // with its participant object.
     public void loadAll(List<Event> events, List<Student> students,
                         List<Staff> staffMembers) {
+        database.withReadLock("Could not load the registrations from the database", connection -> {
+            loadAll(connection, events, students, staffMembers);
+            return null;
+        });
+    }
+
+    public void loadAll(Connection connection, List<Event> events, List<Student> students,
+                        List<Staff> staffMembers) throws SQLException {
+        for (Event event : events) {
+            event.getRegistrations().clear();
+        }
         String sql = "SELECT reg_id, event_id, participant_id, status, attendance "
                 + "FROM registrations ORDER BY reg_id";
         try (PreparedStatement statement = connection.prepareStatement(sql);
@@ -56,53 +60,50 @@ public class RegistrationDAO {
                         AttendanceStatus.valueOf(result.getString("attendance")));
                 event.getRegistrations().add(registration);
             }
-        } catch (SQLException e) {
-            throw new DatabaseException("Could not load the registrations from the database: "
-                    + e.getMessage(), e);
         }
     }
 
-    // Replaces all stored registrations of one event with the current
-    // in-memory list, in the same order. Runs inside one transaction so a
-    // failure cannot leave the event with half of its registrations.
+    // Replaces all stored registrations of one event with the given list,
+    // preserving exact FIFO order. Runs inside one BEGIN IMMEDIATE transaction.
     public void saveAllForEvent(Event event) {
-        try {
-            connection.setAutoCommit(false);
+        database.runInWriteTransaction(
+                "Could not save the registrations of event " + event.getEventId(),
+                connection -> saveAllForEvent(connection, event));
+    }
 
-            try (PreparedStatement delete = connection.prepareStatement(
-                    "DELETE FROM registrations WHERE event_id = ?")) {
-                delete.setString(1, event.getEventId());
-                delete.executeUpdate();
-            }
+    public void saveAllForEvent(Connection connection, Event event) throws SQLException {
+        try (PreparedStatement delete = connection.prepareStatement(
+                "DELETE FROM registrations WHERE event_id = ?")) {
+            delete.setString(1, event.getEventId());
+            delete.executeUpdate();
+        }
 
-            String insert = "INSERT INTO registrations (event_id, participant_id, status, attendance) "
-                    + "VALUES (?, ?, ?, ?)";
-            try (PreparedStatement statement = connection.prepareStatement(insert)) {
-                for (Registration registration : event.getRegistrations()) {
-                    statement.setString(1, event.getEventId());
-                    statement.setString(2, registration.getParticipant().getParticipantId());
-                    statement.setString(3, registration.getStatus().name());
-                    statement.setString(4, registration.getAttendanceStatus().name());
-                    statement.addBatch();
-                }
-                statement.executeBatch();
+        String insert = "INSERT INTO registrations (event_id, participant_id, status, attendance) "
+                + "VALUES (?, ?, ?, ?)";
+        try (PreparedStatement statement = connection.prepareStatement(insert)) {
+            for (Registration registration : event.getRegistrations()) {
+                statement.setString(1, event.getEventId());
+                statement.setString(2, registration.getParticipant().getParticipantId());
+                statement.setString(3, registration.getStatus().name());
+                statement.setString(4, registration.getAttendanceStatus().name());
+                statement.addBatch();
             }
+            statement.executeBatch();
+        }
+    }
 
-            connection.commit();
-        } catch (SQLException e) {
-            try {
-                connection.rollback();
-            } catch (SQLException rollbackError) {
-                // nothing more we can do here; the original error is reported below
-            }
-            throw new DatabaseException("Could not save the registrations of event "
-                    + event.getEventId() + ": " + e.getMessage(), e);
-        } finally {
-            try {
-                connection.setAutoCommit(true);
-            } catch (SQLException e) {
-                // restore the normal mode; the next call will do the same
-            }
+    // Updates attendance for a single confirmed registration without rewriting
+    // unrelated rows or disturbing reg_id FIFO ordering.
+    // Returns the number of rows updated (0 if the participant is no longer confirmed).
+    public int updateAttendance(Connection connection, String eventId, String participantId,
+                                AttendanceStatus status) throws SQLException {
+        String sql = "UPDATE registrations SET attendance = ? "
+                + "WHERE event_id = ? AND UPPER(participant_id) = UPPER(?) AND status = 'CONFIRMED'";
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, status.name());
+            statement.setString(2, eventId);
+            statement.setString(3, participantId);
+            return statement.executeUpdate();
         }
     }
 

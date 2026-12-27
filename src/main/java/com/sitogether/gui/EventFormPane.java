@@ -399,6 +399,11 @@ public class EventFormPane extends VBox {
             roomHint.setText("Enter a capacity first (at least 1).");
             return;
         }
+        try {
+            context.reloadIfChanged();
+        } catch (RuntimeException ignored) {
+            // Fall back to current loaded state.
+        }
         ObservableList<Room> freeRooms = FXCollections.observableArrayList(
                 context.getRoomManager().recommendRooms(datePicker.getValue(),
                         LocalTime.parse(startField.getText().trim()),
@@ -419,7 +424,9 @@ public class EventFormPane extends VBox {
 
     // Fills the form with an existing event: edit mode.
     public void editEvent(Event event) {
-        editingEvent = event;
+        Event latest = context.findEvent(event.getEventId());
+        editingEvent = latest != null ? latest : event;
+        event = editingEvent;
         modeLabel.setText("Edit event " + event.getEventId() + " - " + event.getTitle());
         submitButton.setText("Save changes");
 
@@ -524,24 +531,15 @@ public class EventFormPane extends VBox {
         try {
             Room room = roomCombo.getValue();
             GuestSpeaker speaker = readSpeaker();
-            String id = context.getEventManager().nextEventId();
-            Event event = createEventOfType(id, room, speaker);
-
-            if (!context.getRoomManager().isAvailable(room, event.getDate(),
-                    event.getStartTime(), event.getEndTime(), event)) {
-                formMessage.setText(room.getRoomName() + " was booked in the meantime. "
-                        + "Search for another room and try again.");
-                return;
-            }
-
             boolean mandatory = isMandatory();
-            context.publishEvent(event);
-            int enrolled = event.getConfirmedCount();
+            Event published = context.publishNewEvent(
+                    id -> createEventOfType(id, room, speaker));
+            int enrolled = published.getConfirmedCount();
             // Reset the form first, THEN show the message, so the success
             // text is not cleared by the reset.
             resetToCreateMode();
             onEventChanged.run();
-            formMessage.setText("Event " + event.getEventId() + " published successfully. Confirmed room: "
+            formMessage.setText("Event " + published.getEventId() + " published successfully. Confirmed room: "
                     + room.getRoomName()
                     + (mandatory ? ". " + enrolled + " eligible participant(s) enrolled automatically." : ""));
         } catch (RuntimeException e) {
@@ -609,6 +607,10 @@ public class EventFormPane extends VBox {
             event.setRoom(room);
             event.setGuestSpeaker(speaker);
             context.updateEventDetails(event);
+            Event latest = context.findEvent(event.getEventId());
+            if (latest != null) {
+                editingEvent = latest;
+            }
 
             // The success message is only shown after the database write
             // returned without an error - never for a failed save.

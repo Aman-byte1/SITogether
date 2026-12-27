@@ -111,6 +111,7 @@ public class WelcomeScreen extends BorderPane {
         if (id == null || id.isEmpty()) return;
         id = id.toUpperCase();
 
+        app.getContext().reloadIfChanged();
         Student existing = app.getContext().findStudent(id);
         if (existing != null) {
             app.showParticipant(existing);
@@ -142,6 +143,7 @@ public class WelcomeScreen extends BorderPane {
         if (id == null || id.isEmpty()) return;
         id = id.toUpperCase();
 
+        app.getContext().reloadIfChanged();
         Staff member = app.getContext().findStaff(id);
         if (member != null) {
             app.showParticipant(member);

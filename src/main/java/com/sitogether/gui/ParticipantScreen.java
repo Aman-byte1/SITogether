@@ -34,7 +34,7 @@ import java.util.List;
 // version had one shared participant menu too). It shows the upcoming
 // events, the participant's own events and the details of the selected
 // event, with the register and cancel actions.
-public class ParticipantScreen extends BorderPane {
+public class ParticipantScreen extends BorderPane implements RefreshableScreen {
 
     private final SitogetherApp app;
     private final Participant participant;
@@ -48,8 +48,12 @@ public class ParticipantScreen extends BorderPane {
     private final Label actionStatus = new Label();
     private final Button registerButton = UITheme.primaryButton("Register for this event");
     private final Button cancelButton = UITheme.cardSecondaryButton("Cancel my place");
+    private final AutoRefreshScheduler autoRefresh;
 
     private Event selectedEvent;
+    private String selectedEventId;
+    private boolean selectedInMyEvents;
+    private boolean suppressSelectionUpdate;
 
     public ParticipantScreen(SitogetherApp app, Participant participant) {
         this.app = app;
@@ -58,6 +62,12 @@ public class ParticipantScreen extends BorderPane {
         setLeft(buildEventsPanel());
         setCenter(buildDetailsPanel());
         refreshAll();
+        autoRefresh = new AutoRefreshScheduler(this, app.getContext(), this::refreshAll);
+    }
+
+    @Override
+    public void stopAutoRefresh() {
+        autoRefresh.stop();
     }
 
     private String portalName() {
@@ -95,22 +105,27 @@ public class ParticipantScreen extends BorderPane {
 
         HBox searchRow = new HBox(8);
         searchField.setPromptText("Search by event title...");
-        searchField.setPrefWidth(280);
+        searchField.setPrefWidth(250);
         Button searchButton = UITheme.cardSecondaryButton("Search");
         Button showAllButton = UITheme.cardSecondaryButton("Show all");
-        searchButton.setOnAction(e -> refreshEventsTable(searchField.getText().trim()));
+        Button refreshButton = UITheme.cardSecondaryButton("Refresh");
+        searchButton.setOnAction(e -> refreshEventsTable(currentSearchKeyword()));
         showAllButton.setOnAction(e -> {
             searchField.clear();
             refreshEventsTable(null);
         });
-        searchRow.getChildren().addAll(searchField, searchButton, showAllButton);
+        refreshButton.setOnAction(e -> manualRefresh());
+        searchRow.getChildren().addAll(searchField, searchButton, showAllButton, refreshButton);
 
         VBox.setVgrow(eventsTable, Priority.ALWAYS);
         eventsTable.setPlaceholder(new Label("No upcoming events."));
         eventsTable.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY);
         buildEventsTableColumns();
         eventsTable.getSelectionModel().selectedItemProperty().addListener((obs, old, event) -> {
+            if (suppressSelectionUpdate) return;
             selectedEvent = event;
+            selectedEventId = event == null ? null : event.getEventId();
+            selectedInMyEvents = false;
             refreshDetails();
         });
 
@@ -125,9 +140,17 @@ public class ParticipantScreen extends BorderPane {
         myEventsTable.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY);
         buildMyEventsTableColumns();
         myEventsTable.getSelectionModel().selectedItemProperty().addListener((obs, old, row) -> {
+            if (suppressSelectionUpdate) return;
             if (row != null) {
                 selectedEvent = row.getEvent();
-                eventsTable.getSelectionModel().clearSelection();
+                selectedEventId = selectedEvent.getEventId();
+                selectedInMyEvents = true;
+                suppressSelectionUpdate = true;
+                try {
+                    eventsTable.getSelectionModel().clearSelection();
+                } finally {
+                    suppressSelectionUpdate = false;
+                }
                 refreshDetails();
             }
         });
@@ -233,9 +256,62 @@ public class ParticipantScreen extends BorderPane {
 
     // ---------- data refresh ----------
 
+    private String currentSearchKeyword() {
+        String text = searchField.getText();
+        return text == null || text.trim().isEmpty() ? null : text.trim();
+    }
+
+    private void manualRefresh() {
+        try {
+            app.getContext().reloadFromDatabase();
+            refreshAll();
+        } catch (RuntimeException e) {
+            actionStatus.setText("Could not reload events from the database: " + e.getMessage());
+        }
+    }
+
+    // Preserves the current search box text, selection by event ID, and
+    // actionStatus message during both manual and automatic refresh.
     private void refreshAll() {
-        refreshEventsTable(null);
-        refreshMyEvents();
+        suppressSelectionUpdate = true;
+        try {
+            refreshEventsTable(currentSearchKeyword());
+            refreshMyEvents();
+
+            Event restored = null;
+            if (selectedEventId != null) {
+                if (selectedInMyEvents) {
+                    for (MyEventRow row : myEventRows) {
+                        if (row.getEvent().getEventId().equalsIgnoreCase(selectedEventId)) {
+                            myEventsTable.getSelectionModel().select(row);
+                            restored = row.getEvent();
+                            break;
+                        }
+                    }
+                }
+                if (restored == null) {
+                    for (Event event : shownEvents) {
+                        if (event.getEventId().equalsIgnoreCase(selectedEventId)) {
+                            eventsTable.getSelectionModel().select(event);
+                            selectedInMyEvents = false;
+                            restored = event;
+                            break;
+                        }
+                    }
+                }
+                if (restored == null) {
+                    restored = app.getContext().findEvent(selectedEventId);
+                }
+            }
+            selectedEvent = restored;
+            if (restored == null) {
+                selectedEventId = null;
+                eventsTable.getSelectionModel().clearSelection();
+                myEventsTable.getSelectionModel().clearSelection();
+            }
+        } finally {
+            suppressSelectionUpdate = false;
+        }
         refreshDetails();
     }
 

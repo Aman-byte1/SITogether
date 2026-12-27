@@ -56,9 +56,16 @@ public class RoomManager {
     public boolean isAvailable(Room room, LocalDate date, LocalTime start, LocalTime end,
                                Event eventToIgnore) {
         for (Event event : events) {
-            if (event == eventToIgnore) continue;           // ignore the event being updated
+            if (eventToIgnore != null
+                    && (event == eventToIgnore
+                    || event.getEventId().equalsIgnoreCase(eventToIgnore.getEventId()))) {
+                continue; // ignore the event being updated
+            }
             if (event.getStatus() != EventStatus.UPCOMING) continue; // finished or cancelled
-            if (event.getRoom() != room) continue;          // different room, no problem
+            if (event.getRoom() != room
+                    && !event.getRoom().getRoomName().equals(room.getRoomName())) {
+                continue; // different room, no problem
+            }
             if (!event.getDate().equals(date)) continue;    // different date, no problem
 
             boolean overlaps = start.isBefore(event.getEndTime())

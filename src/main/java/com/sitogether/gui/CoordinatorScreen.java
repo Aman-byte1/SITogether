@@ -25,7 +25,7 @@ import javafx.scene.layout.VBox;
 // - "Events": the event list with full details and the cancel action,
 // - "Create / Edit Event": the event form (also used for editing),
 // - "Participants & Attendance": participant lists, waitlist, attendance.
-public class CoordinatorScreen extends BorderPane {
+public class CoordinatorScreen extends BorderPane implements RefreshableScreen {
 
     private final SitogetherApp app;
     private final ObservableList<Event> eventRows = FXCollections.observableArrayList();
@@ -34,7 +34,10 @@ public class CoordinatorScreen extends BorderPane {
     private final EventFormPane eventForm;
     private final ParticipantsPane participantsPane;
     private final Label actionStatus = new Label("");
+    private final AutoRefreshScheduler autoRefresh;
     private Event selectedEvent;
+    private String selectedEventId;
+    private boolean suppressSelectionUpdate;
 
     public CoordinatorScreen(SitogetherApp app) {
         this.app = app;
@@ -43,6 +46,12 @@ public class CoordinatorScreen extends BorderPane {
         setTop(buildHeader());
         setCenter(buildTabs());
         refreshAll();
+        autoRefresh = new AutoRefreshScheduler(this, app.getContext(), this::refreshFromSync);
+    }
+
+    @Override
+    public void stopAutoRefresh() {
+        autoRefresh.stop();
     }
 
     private HBox buildHeader() {
@@ -78,7 +87,12 @@ public class CoordinatorScreen extends BorderPane {
         // Keep the participants list up to date when the tab becomes visible.
         participantsTab.setOnSelectionChanged(e -> {
             if (participantsTab.isSelected()) {
-                participantsPane.refreshEventChoices();
+                try {
+                    app.getContext().reloadIfChanged();
+                } catch (RuntimeException ignored) {
+                    // Fall back to current loaded state.
+                }
+                participantsPane.refreshFromSync();
             }
         });
         return tabs;
@@ -116,7 +130,7 @@ public class CoordinatorScreen extends BorderPane {
         Button cancelEventButton = UITheme.cardSecondaryButton("Cancel selected event");
         cancelEventButton.setOnAction(e -> cancelSelectedEvent());
         Button refreshButton = UITheme.smallSecondaryButton("Refresh");
-        refreshButton.setOnAction(e -> refreshAll());
+        refreshButton.setOnAction(e -> manualRefresh());
         toolbar.getChildren().addAll(newEventButton, editButton, participantsButton, cancelEventButton, refreshButton);
 
         HBox content = new HBox(16);
@@ -127,7 +141,9 @@ public class CoordinatorScreen extends BorderPane {
         eventsTable.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY);
         eventsTable.setPrefWidth(620);
         eventsTable.getSelectionModel().selectedItemProperty().addListener((obs, old, event) -> {
+            if (suppressSelectionUpdate) return;
             selectedEvent = event;
+            selectedEventId = event == null ? null : event.getEventId();
             refreshDetails();
         });
 
@@ -217,8 +233,36 @@ public class CoordinatorScreen extends BorderPane {
         }
     }
 
+    private void manualRefresh() {
+        try {
+            app.getContext().reloadFromDatabase();
+            refreshFromSync();
+        } catch (RuntimeException e) {
+            actionStatus.setText("Could not reload data from the database: " + e.getMessage());
+        }
+    }
+
+    // Background sync never touches EventFormPane so unsaved inputs are preserved.
+    private void refreshFromSync() {
+        refreshAll();
+        participantsPane.refreshFromSync();
+    }
+
     private void refreshAll() {
-        eventRows.setAll(app.getContext().getEvents());
+        suppressSelectionUpdate = true;
+        try {
+            eventRows.setAll(app.getContext().getEvents());
+            Event match = selectedEventId == null ? null : app.getContext().findEvent(selectedEventId);
+            selectedEvent = match;
+            if (match != null) {
+                eventsTable.getSelectionModel().select(match);
+            } else {
+                selectedEventId = null;
+                eventsTable.getSelectionModel().clearSelection();
+            }
+        } finally {
+            suppressSelectionUpdate = false;
+        }
         refreshDetails();
     }
 
@@ -238,22 +282,22 @@ public class CoordinatorScreen extends BorderPane {
             actionStatus.setText("Select an event in the table first.");
             return;
         }
-        if (selectedEvent.getStatus() == EventStatus.CANCELLED) {
+        Event event = selectedEvent;
+        if (event.getStatus() == EventStatus.CANCELLED) {
             actionStatus.setText("This event is already cancelled.");
             return;
         }
-        if (!DialogHelper.confirm("Cancel \"" + selectedEvent.getTitle() + "\"? "
+        if (!DialogHelper.confirm("Cancel \"" + event.getTitle() + "\"? "
                 + "It will no longer be visible to participants and frees its room slot.")) {
             return;
         }
         try {
-            selectedEvent.setStatus(EventStatus.CANCELLED);
-            app.getContext().changeEventStatus(selectedEvent);
-            actionStatus.setText("Event " + selectedEvent.getEventId()
+            app.getContext().changeEventStatus(event, EventStatus.CANCELLED);
+            actionStatus.setText("Event " + event.getEventId()
                     + " cancelled. It is no longer visible to participants or open for registration.");
         } catch (RuntimeException e) {
             DialogHelper.error("The cancellation could not be saved: " + e.getMessage());
         }
-        refreshAll();
+        refreshFromSync();
     }
 }
