@@ -1,6 +1,6 @@
 # SITogether
 
-**A Java-based campus event management system for the Singapore Institute of Technology (SIT).**
+**A Java-based campus event management system for the Shaggar Institute of Technology (SIT).**
 
 SITogether is a desktop application designed to simplify campus event management by bringing student registration, event coordination, attendance tracking, resource allocation, and scheduling into one system.
 
@@ -352,7 +352,7 @@ Possible future improvements include:
 
 **Project Name:** SITogether
 
-**Institution:** Singapore Institute of Technology (SIT)
+**Institution:** Shaggar Institute of Technology (SIT)
 
 **Project Type:** Java Desktop Application
 
