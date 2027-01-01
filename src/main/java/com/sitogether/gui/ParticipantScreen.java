@@ -30,10 +30,16 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 
-// ParticipantScreen is used by students AND staff members (the console
-// version had one shared participant menu too). It shows the upcoming
-// events, the participant's own events and the details of the selected
-// event, with the register and cancel actions.
+/**
+ * The portal screen used by students AND staff members (the console
+ * version had one shared participant menu too).
+ *
+ * <p>It shows the upcoming events (searchable by title, sorted by
+ * date), the participant's own confirmed and waitlisted events and the
+ * details of the selected event, with the register and cancel actions.
+ * A background auto-refresh keeps the screen in sync with other running
+ * instances.
+ */
 public class ParticipantScreen extends BorderPane implements RefreshableScreen {
 
     private final SitogetherApp app;
@@ -55,6 +61,12 @@ public class ParticipantScreen extends BorderPane implements RefreshableScreen {
     private boolean selectedInMyEvents;
     private boolean suppressSelectionUpdate;
 
+    /**
+     * Builds the participant portal for the given student or staff member.
+     *
+     * @param app the application used for navigation and data access
+     * @param participant the logged-in student or staff member
+     */
     public ParticipantScreen(SitogetherApp app, Participant participant) {
         this.app = app;
         this.participant = participant;
@@ -65,6 +77,10 @@ public class ParticipantScreen extends BorderPane implements RefreshableScreen {
         autoRefresh = new AutoRefreshScheduler(this, app.getContext(), this::refreshAll);
     }
 
+    /**
+     * Stops the background auto-refresh task of this screen. Called by
+     * {@link com.sitogether.app.SitogetherApp} when navigating away.
+     */
     @Override
     public void stopAutoRefresh() {
         autoRefresh.stop();
@@ -232,7 +248,11 @@ public class ParticipantScreen extends BorderPane implements RefreshableScreen {
         myEventsTable.getColumns().setAll(titleColumn, statusColumn);
     }
 
-    // One row of the "My events" table.
+    /**
+     * One row of the "My events" table: the event plus the
+     * participant's own registration, from which the status text
+     * (confirmed, waitlisted with position, cancelled) is derived.
+     */
     private static class MyEventRow {
         private final Event event;
         private final Registration registration;

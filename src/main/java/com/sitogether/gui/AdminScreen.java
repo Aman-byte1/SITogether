@@ -30,9 +30,16 @@ import javafx.scene.layout.VBox;
 
 import java.time.LocalDate;
 
-// AdministratorScreen gives the administrator the overview tools:
-// all events with status management, all students and staff, the rooms
-// with their schedules, and the registration and attendance summaries.
+/**
+ * The administrator screen gives the administrator the overview tools:
+ * all events with status management, all students and staff, the rooms
+ * with their schedules, and the registration and attendance summaries.
+ *
+ * <p>The administrator can change the status of an event (upcoming,
+ * completed, cancelled) - cancelling and completing an event releases
+ * its reusable equipment through the shared context. A background
+ * auto-refresh keeps the screen in sync with other running instances.
+ */
 public class AdminScreen extends BorderPane implements RefreshableScreen {
 
     private final SitogetherApp app;
@@ -55,6 +62,12 @@ public class AdminScreen extends BorderPane implements RefreshableScreen {
     private boolean suppressEventSelection;
     private boolean suppressRoomSelection;
 
+    /**
+     * Builds the administrator screen with all four tabs and starts the
+     * background auto-refresh.
+     *
+     * @param app the application used for navigation and data access
+     */
     public AdminScreen(SitogetherApp app) {
         this.app = app;
         setTop(buildHeader());
@@ -63,11 +76,21 @@ public class AdminScreen extends BorderPane implements RefreshableScreen {
         autoRefresh = new AutoRefreshScheduler(this, app.getContext(), this::refreshEvents);
     }
 
+    /**
+     * Stops the background auto-refresh task of this screen. Called by
+     * {@link com.sitogether.app.SitogetherApp} when navigating away.
+     */
     @Override
     public void stopAutoRefresh() {
         autoRefresh.stop();
     }
 
+    /**
+     * Builds the teal header with the screen title and the main menu
+     * button.
+     *
+     * @return the header layout
+     */
     private HBox buildHeader() {
         HBox header = new HBox(16);
         header.setPadding(new Insets(16, 28, 16, 28));
@@ -88,6 +111,12 @@ public class AdminScreen extends BorderPane implements RefreshableScreen {
         return header;
     }
 
+    /**
+     * Builds the four tabs (Events, People, Rooms, Registration and
+     * Attendance) of the administrator workplace.
+     *
+     * @return the tab pane with all tabs
+     */
     private TabPane buildTabs() {
         TabPane tabs = new TabPane();
         tabs.setTabClosingPolicy(TabPane.TabClosingPolicy.UNAVAILABLE);
@@ -101,6 +130,12 @@ public class AdminScreen extends BorderPane implements RefreshableScreen {
 
     // ---------- tab 1: events and status management ----------
 
+    /**
+     * Builds the events tab: the events table with the status buttons
+     * and the details panel.
+     *
+     * @return the events tab layout
+     */
     private VBox buildEventsView() {
         VBox view = new VBox(14);
         view.setPadding(new Insets(18));
@@ -224,8 +259,14 @@ public class AdminScreen extends BorderPane implements RefreshableScreen {
         }
     }
 
-    // Status management with the same rules as the console version:
-    // reopening an event is only possible when its room slot is free.
+    /**
+     * Changes the status of the selected event after a confirmation
+     * dialog. Status management follows the same rules as the console
+     * version: reopening an event is only possible when its room slot
+     * is free.
+     *
+     * @param newStatus the status to set for the selected event
+     */
     private void changeStatus(EventStatus newStatus) {
         if (selectedEvent == null) {
             actionStatus.setText("Select an event in the table first.");

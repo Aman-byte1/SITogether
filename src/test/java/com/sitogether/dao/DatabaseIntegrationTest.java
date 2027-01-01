@@ -35,17 +35,20 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrowsExactly;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-// Integration test for the SQLite persistence layer (concept 3: JUnit,
-// concept 2: DatabaseException). This test class REPLACES the old
-// standalone SmokeTest program and runs automatically with "mvn test".
-//
-// It uses a temporary test database (JUnit @TempDir), NEVER the
-// application's own sitogether.db file: the system property sitogether.db
-// is pointed to the temp folder before the first connection is opened.
-//
-// "Restarting the application" is simulated the same way the real
-// application does it: the database connection is closed and a new
-// AppContext loads everything from the same file again.
+/**
+ * Integration test for the SQLite persistence layer. This test class
+ * runs automatically with {@code mvn test}.
+ *
+ * <p>It uses a temporary test database ({@code @TempDir}), NEVER the
+ * application's own {@code sitogether.db} file: the {@code
+ * sitogether.db} system property is pointed to the temp folder before
+ * the first connection is opened.
+ *
+ * <p>"Restarting the application" is simulated the same way the real
+ * application does it: the database connection is closed and a new
+ * {@link com.sitogether.app.AppContext} loads everything from the same
+ * file again.
+ */
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 class DatabaseIntegrationTest {
 

@@ -19,58 +19,173 @@ import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.List;
 
-// DemoDataSeeder populates realistic, ready-to-present university records
-// using ONLY the existing campus rooms already stored in the database.
-// It never creates, renames, deletes, or modifies any room record.
-//
-// All records are inserted through AppContext so every validation rule,
-// mandatory enrollment rule, room conflict check, and FIFO waitlist rule
-// is enforced normally. Running the seeder multiple times is idempotent.
+/**
+ * Populates realistic, ready-to-present university records using ONLY
+ * the existing campus rooms already stored in the database.
+ *
+ * <p>It never creates, renames, deletes, or modifies any room record.
+ * All records are inserted through {@link com.sitogether.app.AppContext}
+ * so every validation rule, mandatory enrollment rule, room conflict
+ * check, and FIFO waitlist rule is enforced normally. Running the
+ * seeder multiple times is idempotent: existing records are skipped.
+ */
 public final class DemoDataSeeder {
 
     // Realistic fictional Ethiopian university students (valid SIT-ST-YYYY-NNNNN IDs).
+    /**
+     * The student ID of the Dawit record used by the demo events.
+     */
     public static final String DAWIT_ID = "SIT-ST-2029-00101";
+    /**
+     * The student ID of the Hana record used by the demo events.
+     */
     public static final String HANA_ID = "SIT-ST-2029-00102";
+    /**
+     * The student ID of the Meron record used by the demo events.
+     */
     public static final String MERON_ID = "SIT-ST-2029-00103";
+    /**
+     * The student ID of the Natnael record used by the demo events.
+     */
     public static final String NATNAEL_ID = "SIT-ST-2029-00104";
+    /**
+     * The student ID of the Selamawit record used by the demo events.
+     */
     public static final String SELAMAWIT_ID = "SIT-ST-2029-00105";
+    /**
+     * The student ID of the Yonas record used by the demo events.
+     */
     public static final String YONAS_ID = "SIT-ST-2029-00106";
+    /**
+     * The student ID of the Betelhem record used by the demo events.
+     */
     public static final String BETELHEM_ID = "SIT-ST-2029-00107";
+    /**
+     * The student ID of the Kidus record used by the demo events.
+     */
     public static final String KIDUS_ID = "SIT-ST-2029-00108";
 
     // Realistic fictional university staff (valid SIT-SF-NNNN IDs).
+    /**
+     * The staff ID of the Elias record used by the demo events.
+     */
     public static final String ELIAS_STAFF_ID = "SIT-SF-0011";
+    /**
+     * The staff ID of the Almaz record used by the demo events.
+     */
     public static final String ALMAZ_STAFF_ID = "SIT-SF-0012";
+    /**
+     * The staff ID of the Daniel record used by the demo events.
+     */
     public static final String DANIEL_STAFF_ID = "SIT-SF-0013";
+    /**
+     * The staff ID of the Rahel record used by the demo events.
+     */
     public static final String RAHEL_STAFF_ID = "SIT-SF-0014";
 
     // Upcoming presentation events (standard E<number> ID format).
+    /**
+     * The event ID of the demo Java workshop (full, FIFO waitlist demo).
+     */
     public static final String EVENT_JAVA_WORKSHOP_ID = "E1";
+    /**
+     * The event ID of the demo AI seminar (open seats for registration).
+     */
     public static final String EVENT_AI_SEMINAR_ID = "E2";
+    /**
+     * The event ID of the demo mandatory general assembly (attendance demo).
+     */
     public static final String EVENT_GENERAL_ASSEMBLY_ID = "E3";
+    /**
+     * The event ID of the demo web development workshop (full, with waitlist).
+     */
     public static final String EVENT_WEB_WORKSHOP_ID = "E4";
+    /**
+     * The event ID of the demo innovation talk (students and staff, guest speaker).
+     */
     public static final String EVENT_INNOVATION_TALK_ID = "E5";
 
     // Existing campus rooms already present in the SITogether database.
+    /**
+     * The existing campus room used for the demo Java workshop.
+     */
     public static final String ROOM_JAVA_WORKSHOP = "Classroom 001";
+    /**
+     * The existing campus room used for the demo AI seminar.
+     */
     public static final String ROOM_AI_SEMINAR = "Classroom 002";
+    /**
+     * The existing campus room used for the demo general assembly.
+     */
     public static final String ROOM_GENERAL_ASSEMBLY = "Lecture Hall 1";
+    /**
+     * The existing campus room used for the demo web workshop.
+     */
     public static final String ROOM_WEB_WORKSHOP = "Classroom 101";
+    /**
+     * The existing campus room used for the demo innovation talk.
+     */
     public static final String ROOM_INNOVATION_TALK = "Lecture Hall 2";
 
+    /**
+     * Readable summary of one seeding run: how many students, staff
+     * members, events, registrations and attendance marks were added.
+     */
     public static final class SeedSummary {
+
+        /**
+         * Creates an empty summary; the counters grow while the demo
+         * data is inserted.
+         */
+        public SeedSummary() {
+        }
+
         private int studentsAdded;
         private int staffAdded;
         private int eventsAdded;
         private int registrationsAdded;
         private int attendanceMarked;
 
+        /**
+         * Returns how many students were added.
+         *
+         * @return the number of students added
+         */
         public int getStudentsAdded() { return studentsAdded; }
+
+        /**
+         * Returns how many staff members were added.
+         *
+         * @return the number of staff members added
+         */
         public int getStaffAdded() { return staffAdded; }
+
+        /**
+         * Returns how many events were added.
+         *
+         * @return the number of events added
+         */
         public int getEventsAdded() { return eventsAdded; }
+
+        /**
+         * Returns how many registrations were added.
+         *
+         * @return the number of registrations added
+         */
         public int getRegistrationsAdded() { return registrationsAdded; }
+
+        /**
+         * Returns how many attendance marks were recorded.
+         *
+         * @return the number of attendance marks recorded
+         */
         public int getAttendanceMarked() { return attendanceMarked; }
 
+        /**
+         * Returns a readable summary line of the seeding run.
+         *
+         * @return the counts of the run in one line
+         */
         @Override
         public String toString() {
             return "Added: " + studentsAdded + " student(s), "
@@ -82,8 +197,22 @@ public final class DemoDataSeeder {
     }
 
     private DemoDataSeeder() {
+        // no objects of this class; everything is static
     }
 
+    /**
+     * Seeds the presentation data into the given application context.
+     *
+     * <p>The seeder first confirms that all five required campus rooms
+     * exist, then adds the students, staff members, events,
+     * registrations and attendance records that are not present yet.
+     * Rooms are never modified.
+     *
+     * @param context the application context of the database to seed
+     * @return a summary of how many records were added
+     * @throws IllegalStateException when a required campus room is
+     *         missing from the database
+     */
     public static SeedSummary seed(AppContext context) {
         SeedSummary summary = new SeedSummary();
         context.reloadFromDatabase();

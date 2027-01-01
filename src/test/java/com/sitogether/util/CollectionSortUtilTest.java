@@ -16,12 +16,14 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-// Tests for the sorting utility (concept 6, sorting part).
-//
-// The hand-written insertion sort is checked for correctness AND stability
-// (equal elements keep their original order). The production helpers
-// (events by date, participants alphabetically) are checked with realistic
-// SITogether data.
+/**
+ * Tests for the sorting utility.
+ *
+ * <p>The hand-written insertion sort is checked for correctness AND
+ * stability (equal elements keep their original order). The production
+ * helpers (events by date, participants alphabetically) are checked
+ * with realistic SITogether data.
+ */
 class CollectionSortUtilTest {
 
     // ---------- the explicitly implemented insertion sort ----------

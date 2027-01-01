@@ -1,5 +1,15 @@
 # SITogether – Campus Event Management System
 
+**GitHub Repository:** https://github.com/Aman-byte1/SITogether
+
+**Project:** Campus Event Management System
+
+**Language:** Java 17
+
+**Technologies:** JavaFX, SQLite, JDBC, Maven, JUnit 5
+
+
+
 ## About the Project
 
 **SITogether** is a Java-based campus event management system designed for **Shaggar Institute of Technology (SIT)**.

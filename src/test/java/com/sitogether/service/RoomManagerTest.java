@@ -19,11 +19,13 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-// Unit tests for room availability, conflict detection and the sorted
-// room recommendations (concept 3: JUnit; concept 6: sorting + searching).
-//
-// All events in this class are placed on the same future date and use
-// overlapping or non-overlapping times to test the conflict rule.
+/**
+ * Unit tests for room availability, conflict detection and the sorted
+ * room recommendations.
+ *
+ * <p>All events in this class are placed on the same future date and
+ * use overlapping or non-overlapping times to test the conflict rule.
+ */
 class RoomManagerTest {
 
     private Room lectureHall;   // capacity 500

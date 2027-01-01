@@ -41,23 +41,23 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
-// GUI integration test for SITogether (concept 3: JUnit). This class
-// REPLACES the old standalone GuiInteractionTest program and drives the
-// REAL JavaFX screens: it selects an event in the student portal, clicks
-// "Register", publishes an event through the coordinator form, checks the
-// edit-mode locks - and verifies a full reload from the SQLite file
-// (simulated restart).
-//
-// This test needs a DISPLAY, so it is tagged @Tag("gui") and NOT run by
-// the default "mvn clean test". It runs with:
-//
-//   mvn clean test -Pgui-tests                (with a normal desktop)
-//   xvfb-run -a mvn clean test -Pgui-tests    (on a headless machine)
-//
-// Everything that touches JavaFX controls runs on the JavaFX application
-// thread (see the onFx helper); database work runs on the test thread,
-// exactly like the real application (Application.init is not the FX
-// thread either).
+/**
+ * GUI integration test for SITogether. It drives the REAL JavaFX
+ * screens: it selects an event in the student portal, clicks
+ * "Register", publishes an event through the coordinator form, checks
+ * the edit-mode locks - and verifies a full reload from the SQLite file
+ * (simulated restart).
+ *
+ * <p>This test needs a DISPLAY, so it is tagged {@code @Tag("gui")} and
+ * NOT run by the default {@code mvn clean test}. It runs with:
+ * <pre>  mvn clean test -Pgui-tests             (with a normal desktop)
+ *  xvfb-run -a mvn clean test -Pgui-tests (on a headless machine)</pre>
+ *
+ * <p>Everything that touches JavaFX controls runs on the JavaFX
+ * application thread (see the {@code onFx} helper); database work runs
+ * on the test thread, exactly like the real application
+ * ({@code Application.init} is not the FX thread either).
+ */
 @Tag("gui")
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 class GuiInteractionTest {
@@ -94,6 +94,9 @@ class GuiInteractionTest {
     @AfterAll
     static void shutDown() {
         app.stop();          // closes the SQLite database like the window close does
+        // Closing the stage (and this Platform.exit) ends the JavaFX toolkit
+        // for THIS JVM. The gui-tests profile runs every test class in its
+        // own JVM (reuseForks=false), so the next class boots a fresh toolkit.
         Platform.exit();
     }
 

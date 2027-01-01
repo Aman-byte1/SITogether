@@ -1,0 +1,8 @@
+com.sitogether.app
+com.sitogether.dao
+com.sitogether.enums
+com.sitogether.exception
+com.sitogether.gui
+com.sitogether.model
+com.sitogether.service
+com.sitogether.util

@@ -30,8 +30,12 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-// Verifies the rebuilt realistic presentation dataset using ONLY the existing
-// 28 campus rooms and original capacities/types.
+/**
+ * Verifies the realistic presentation dataset of
+ * {@link com.sitogether.dao.DemoDataSeeder}: it uses ONLY the existing
+ * 28 campus rooms with their original capacities and types, is
+ * idempotent, and passes every business rule on the way.
+ */
 class DemoDataSeederTest {
 
     @TempDir

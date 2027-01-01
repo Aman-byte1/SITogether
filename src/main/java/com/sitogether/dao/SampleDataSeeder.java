@@ -2,11 +2,13 @@ package com.sitogether.dao;
 
 import com.sitogether.enums.EventScope;
 import com.sitogether.enums.ParticipationType;
+import com.sitogether.enums.ResourceCategory;
 import com.sitogether.enums.RoomType;
 import com.sitogether.enums.StaffRole;
 import com.sitogether.model.ClubGathering;
 import com.sitogether.model.Event;
 import com.sitogether.model.GuestSpeaker;
+import com.sitogether.model.Resource;
 import com.sitogether.model.Room;
 import com.sitogether.model.Seminar;
 import com.sitogether.model.Staff;
@@ -19,23 +21,43 @@ import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.List;
 
-// SampleDataSeeder fills an empty database with the same demonstration data
-// the old console version created on every start: four students, six staff
-// members, the campus rooms and four events.
-//
-// It runs only the very first time (when the tables are still empty). After
-// that the application works with the data that was saved in the database,
-// so a coordinator's work survives restarting the program.
-//
-// The sample events are dated relative to the day the database is created
-// (today + 3, +6, +7 and +11 days), so the demonstration data always lies
-// in the future and appears in the "Upcoming events" lists.
+/**
+ * Fills an empty database with the demonstration data of SITogether:
+ * four students, six staff members, the campus rooms, four events and a
+ * small resource inventory.
+ *
+ * <p>It runs only the very first time (when the tables are still
+ * empty). After that the application works with the data that was saved
+ * in the database, so a coordinator's work survives restarting the
+ * program.
+ *
+ * <p>The sample events are dated relative to the day the database is
+ * created (today + 3, +6, +7 and +11 days), so the demonstration data
+ * always lies in the future and appears in the "Upcoming events" lists.
+ */
 public class SampleDataSeeder {
 
-    // Fills the lists in memory. The caller (AppContext) saves everything
-    // into the database afterwards.
+    /**
+     * Creates the seeder. All work happens in the static
+     * {@link #seed} method, so the object itself holds no state.
+     */
+    public SampleDataSeeder() {
+    }
+
+    /**
+     * Fills the given lists with the demonstration data in memory. The
+     * caller ({@link com.sitogether.app.AppContext}) saves everything
+     * into the database afterwards.
+     *
+     * @param students the list the students are added to
+     * @param staffMembers the list the staff members are added to
+     * @param rooms the list the campus rooms are added to
+     * @param resources the list the demo inventory is added to
+     * @param eventManager the manager the four sample events are published to
+     */
     public static void seed(List<Student> students, List<Staff> staffMembers,
-                            List<Room> rooms, EventManager eventManager) {
+                            List<Room> rooms, List<Resource> resources,
+                            EventManager eventManager) {
         // Students with IDs in the SIT format SIT-ST-YYYY-NNNNN.
         students.add(new Student("SIT-ST-2029-00145", "Abel Bekele", "AI", 2));
         students.add(new Student("SIT-ST-2029-00088", "Sara Tadesse", "AI", 2));
@@ -97,5 +119,19 @@ public class SampleDataSeeder {
                 10, ParticipationType.MANDATORY, EventScope.STUDENTS_AND_STAFF, "", 0,
                 new ArrayList<>(), rooms.get(0), null);
         eventManager.publish(townHall);
+
+        // Campus resource inventory (professor's comment 1): reusable
+        // equipment returns to the stock after an event; consumable
+        // material is deducted when it is allocated.
+        resources.add(new Resource("Projector", ResourceCategory.EQUIPMENT,
+                "Portable projector for presentations", 5));
+        resources.add(new Resource("Microphone Set", ResourceCategory.EQUIPMENT,
+                "Wireless microphone set with receiver", 10));
+        resources.add(new Resource("Tablet", ResourceCategory.EQUIPMENT,
+                "Tablets for interactive workshop sessions", 30));
+        resources.add(new Resource("Extension Cord", ResourceCategory.EQUIPMENT,
+                "Five-meter extension cords", 8));
+        resources.add(new Resource("Printed Handouts", ResourceCategory.CONSUMABLE,
+                "Printed handout packages for participants", 200));
     }
 }

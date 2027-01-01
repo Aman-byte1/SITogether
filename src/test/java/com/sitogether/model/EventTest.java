@@ -19,10 +19,11 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-// Tests for the Event model: creation of all three event types, the
-// registration/seat/waitlist properties, the audience rules and the
-// cancel/promotion behavior (spec: Event tests - creation, validation,
-// properties).
+/**
+ * Tests for the {@link com.sitogether.model.Event} model: creation of
+ * all three event types, the registration/seat/waitlist properties, the
+ * audience rules and the cancel/promotion behavior.
+ */
 class EventTest {
 
     private Event event;

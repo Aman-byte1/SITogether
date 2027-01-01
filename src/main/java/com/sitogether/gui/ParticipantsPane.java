@@ -21,9 +21,14 @@ import javafx.scene.layout.VBox;
 
 import java.util.Queue;
 
-// ParticipantsPane lets the coordinator pick an event and see its
-// confirmed participants and FIFO waitlist, and record attendance for
-// confirmed participants (present / absent / clear).
+/**
+ * Lets the coordinator pick an event and see its confirmed participants
+ * and FIFO waitlist, and record attendance for confirmed participants
+ * (present / absent / clear).
+ *
+ * <p>The waitlist is shown through the event's FIFO queue, so the table
+ * always shows exactly the order in which promotions will happen.
+ */
 public class ParticipantsPane extends VBox {
 
     private final AppContext context;
@@ -42,6 +47,12 @@ public class ParticipantsPane extends VBox {
     private String selectedEventId;
     private boolean suppressComboAction;
 
+    /**
+     * Builds the participants and attendance workplace and fills the
+     * event dropdown with the current events.
+     *
+     * @param context the application context used for all data access
+     */
     public ParticipantsPane(AppContext context) {
         this.context = context;
         setSpacing(12);
@@ -99,8 +110,13 @@ public class ParticipantsPane extends VBox {
         refreshEventChoices();
     }
 
-    // Called by the coordinator screen when another tab wants to show
-    // the participants of a specific event.
+    /**
+     * Shows the participants of the given event. Called by the
+     * coordinator screen when another tab wants to show a specific
+     * event; the latest data is reloaded first.
+     *
+     * @param event the event whose participants are shown
+     */
     public void showEvent(Event event) {
         selectedEventId = event == null ? null : event.getEventId();
         try {
@@ -111,7 +127,10 @@ public class ParticipantsPane extends VBox {
         refreshEventChoices();
     }
 
-    // Explicit Refresh button: always reloads the latest state from SQLite.
+    /**
+     * Reloads the latest state from SQLite first and refreshes all
+     * tables. Called by the explicit Refresh button.
+     */
     public void manualRefresh() {
         try {
             context.reloadFromDatabase();
@@ -121,9 +140,11 @@ public class ParticipantsPane extends VBox {
         }
     }
 
-    // Called by automatic background refresh after AppContext applied a new
-    // snapshot. Skips updating while the dropdown popup is open so user
-    // selection is never interrupted.
+    /**
+     * Refreshes after the automatic background refresh applied a new
+     * snapshot. Skips updating while the dropdown popup is open so a
+     * user selection is never interrupted.
+     */
     public void refreshFromSync() {
         if (eventCombo.isShowing()) {
             return;
@@ -131,8 +152,11 @@ public class ParticipantsPane extends VBox {
         refreshEventChoices();
     }
 
-    // Reloads the event dropdown and the tables from the current data while
-    // preserving the selected event and confirmed participant by ID.
+    /**
+     * Reloads the event dropdown and the tables from the current data
+     * while preserving the selected event and confirmed participant by
+     * ID.
+     */
     public void refreshEventChoices() {
         String desiredEventId = selectedEventId;
         if (desiredEventId == null && eventCombo.getValue() != null) {
@@ -159,6 +183,13 @@ public class ParticipantsPane extends VBox {
         refresh();
     }
 
+    /**
+     * Finds an event by ID inside the dropdown's choices
+     * (case-insensitive).
+     *
+     * @param eventId the event ID to find
+     * @return the matching event, or {@code null} when not present
+     */
     private Event findEventById(String eventId) {
         if (eventId == null) return null;
         for (Event event : eventChoices) {

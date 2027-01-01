@@ -18,15 +18,22 @@ import javafx.scene.layout.GridPane;
 
 import java.util.Optional;
 
-// DialogHelper creates the small popup windows used by all screens:
-// information and error messages, yes/no questions and the forms for
-// entering single values (for example a login ID or a new staff member).
+/**
+ * Creates the small popup windows used by all screens: information and
+ * error messages, yes/no questions and the forms for entering single
+ * values (for example a login ID or a new staff member).
+ */
 public final class DialogHelper {
 
     private DialogHelper() {
         // no objects of this class
     }
 
+    /**
+     * Shows an information popup with an OK button.
+     *
+     * @param message the message shown to the user
+     */
     public static void info(String message) {
         Alert alert = new Alert(Alert.AlertType.INFORMATION);
         alert.setTitle("SITogether");
@@ -35,6 +42,11 @@ public final class DialogHelper {
         alert.showAndWait();
     }
 
+    /**
+     * Shows an error popup with an OK button.
+     *
+     * @param message the error message shown to the user
+     */
     public static void error(String message) {
         Alert alert = new Alert(Alert.AlertType.ERROR);
         alert.setTitle("SITogether");
@@ -43,7 +55,12 @@ public final class DialogHelper {
         alert.showAndWait();
     }
 
-    // Yes/no question. Returns true when the user clicked Yes.
+    /**
+     * Shows a yes/no question popup and waits for the answer.
+     *
+     * @param question the question shown to the user
+     * @return {@code true} when the user clicked Yes
+     */
     public static boolean confirm(String question) {
         Alert alert = new Alert(Alert.AlertType.CONFIRMATION);
         alert.setTitle("SITogether");
@@ -54,8 +71,15 @@ public final class DialogHelper {
         return answer.isPresent() && answer.get() == ButtonType.YES;
     }
 
-    // Asks for one text value (used for the student and staff login).
-    // Returns null when the user pressed Cancel.
+    /**
+     * Shows a popup that asks for one text value (used for the student
+     * and staff login).
+     *
+     * @param title the window title of the popup
+     * @param message the explanation shown above the input field
+     * @return the entered and trimmed text, or {@code null} when the
+     *         user pressed Cancel
+     */
     public static String askText(String title, String message) {
         TextInputDialog dialog = new TextInputDialog();
         dialog.setTitle(title);
@@ -65,10 +89,18 @@ public final class DialogHelper {
         return answer.map(String::trim).orElse(null);
     }
 
-    // Form for registering a new staff member (coordinator and
-    // administrator screens). Checks the SIT staff ID format and that the
-    // ID is not used yet. Returns null when the dialog was cancelled or
-    // the values were not valid.
+    /**
+     * Shows the form for registering a new staff member (used by the
+     * coordinator and administrator screens).
+     *
+     * <p>The form checks the SIT staff ID format and that the ID is not
+     * used yet; invalid input keeps the dialog open with an error
+     * message.
+     *
+     * @param context the application context used for the ID checks
+     * @return the new staff member, or {@code null} when the dialog was
+     *         cancelled or the values were not valid
+     */
     public static Staff askNewStaff(AppContext context) {
         Dialog<Staff> dialog = new Dialog<>();
         dialog.setTitle("Register staff member");

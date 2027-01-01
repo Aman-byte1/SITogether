@@ -6,10 +6,13 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-// Tests for the ID validation of participants ("invalid data is handled
-// correctly"). The ID rules are part of the model: Student.findIdProblem
-// and Staff.findIdProblem return "" for valid IDs and a short readable
-// explanation for every invalid one.
+/**
+ * Tests for the ID validation of participants (invalid data is handled
+ * correctly). The ID rules are part of the model:
+ * {@link com.sitogether.model.Student#findIdProblem} and
+ * {@link com.sitogether.model.Staff#findIdProblem} return {@code ""}
+ * for valid IDs and a short readable explanation for every invalid one.
+ */
 class ParticipantIdValidationTest {
 
     // ---------- student IDs (SIT-ST-YYYY-NNNNN) ----------

@@ -16,15 +16,24 @@ import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.VBox;
 
-// WelcomeScreen is the main screen of SITogether. It shows the branding,
-// a short description and the four role buttons. Students and staff
-// identify themselves with their SIT ID here; coordinators and
-// administrators enter their screens directly (the console version had
-// no login for these roles either).
+/**
+ * The main screen of SITogether.
+ *
+ * <p>It shows the branding, a short description and the four role
+ * buttons. Students and staff identify themselves with their SIT ID
+ * here; coordinators and administrators enter their screens directly
+ * (the console version had no login for these roles either).
+ */
 public class WelcomeScreen extends BorderPane {
 
     private final SitogetherApp app;
 
+    /**
+     * Builds the welcome screen with the header, the role buttons and
+     * the footer.
+     *
+     * @param app the application used to navigate to the other screens
+     */
     public WelcomeScreen(SitogetherApp app) {
         this.app = app;
         setPadding(new Insets(40));
@@ -33,6 +42,11 @@ public class WelcomeScreen extends BorderPane {
         setBottom(buildFooter());
     }
 
+    /**
+     * Builds the teal header with the branding and the accent line.
+     *
+     * @return the header layout
+     */
     private VBox buildHeader() {
         VBox header = new VBox(8);
         header.setAlignment(Pos.CENTER_LEFT);
@@ -43,6 +57,13 @@ public class WelcomeScreen extends BorderPane {
         return header;
     }
 
+    /**
+     * Builds the centered card with the description and the four role
+     * buttons (Student, Staff Member, Coordinator / Instructor,
+     * Administrator).
+     *
+     * @return the center layout
+     */
     private VBox buildCenter() {
         VBox center = new VBox();
         center.setAlignment(Pos.CENTER);
@@ -92,6 +113,11 @@ public class WelcomeScreen extends BorderPane {
         return center;
     }
 
+    /**
+     * Builds the footer hint about the permanent data storage.
+     *
+     * @return the footer label
+     */
     private Label buildFooter() {
         Label footer = UITheme.whiteHint("SITogether - Bringing SIT Campus Events Together. "
                 + "All data is stored permanently in the SITogether database.");
@@ -102,9 +128,13 @@ public class WelcomeScreen extends BorderPane {
 
     // ---------- logins (same rules as the old console menus) ----------
 
-    // Students log in with their student ID. A valid but unknown ID creates
-    // a new profile; after that the student is enrolled in the mandatory
-    // events that match them.
+    /**
+     * Opens the student login.
+     *
+     * <p>Students log in with their student ID. A valid but unknown ID
+     * opens a small form to create a new profile; after that the
+     * student is enrolled in the mandatory events that match them.
+     */
     private void openStudent() {
         String id = DialogHelper.askText("Student login",
                 "Student ID (format SIT-ST-YYYY-NNNNN, example SIT-ST-2029-00145):");
@@ -135,8 +165,13 @@ public class WelcomeScreen extends BorderPane {
         app.showParticipant(student);
     }
 
-    // Staff members log in with their staff ID. Profiles are created by a
-    // coordinator or administrator, so an unknown ID is an error here.
+    /**
+     * Opens the staff login.
+     *
+     * <p>Staff members log in with their staff ID. Profiles are created
+     * by a coordinator or administrator, so an unknown ID is shown as
+     * an error here.
+     */
     private void openStaff() {
         String id = DialogHelper.askText("Staff login",
                 "Staff ID (example SIT-SF-0001):");
@@ -153,8 +188,15 @@ public class WelcomeScreen extends BorderPane {
                 + "Staff profiles are created by a coordinator or administrator.");
     }
 
-    // Small form for creating a student profile: name, department, year.
-    // Returns an unsaved Student with the entered values, or null.
+    /**
+     * Shows the small form for creating a student profile (name,
+     * department, year). The create button stays disabled until all
+     * fields are filled.
+     *
+     * @param studentId the student ID the profile is created for
+     * @return an unsaved {@link com.sitogether.model.Student} with the
+     *         entered values, or {@code null} when cancelled
+     */
     private Student askStudentProfile(String studentId) {
         javafx.scene.control.Dialog<Student> dialog = new javafx.scene.control.Dialog<>();
         dialog.setTitle("Create your profile");

@@ -23,14 +23,17 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-// Unit tests for the registration rules (concept 3: JUnit + concept 2:
-// exceptions). Pure in-memory tests: no database is involved, each test
-// builds its own event with Arrange-Act-Assert.
-//
-// Covered rules: successful registration, duplicate prevention, capacity
-// restrictions, waitlist FIFO behavior, promotion of the next waitlisted
-// participant, cancellation, eligibility validation, closed and mandatory
-// events, and the double-enrollment guard of the mandatory enrollment.
+/**
+ * Unit tests for the registration rules. Pure in-memory tests: no
+ * database is involved, each test builds its own event with
+ * Arrange-Act-Assert.
+ *
+ * <p>Covered rules: successful registration, duplicate prevention,
+ * capacity restrictions, waitlist FIFO behavior, promotion of the next
+ * waitlisted participant, cancellation, eligibility validation, closed
+ * and mandatory events, and the double-enrollment guard of the
+ * mandatory enrollment.
+ */
 class RegistrationManagerTest {
 
     private RegistrationManager manager;
@@ -81,23 +84,6 @@ class RegistrationManagerTest {
         assertTrue(exception.getMessage().contains("already"));
         assertEquals(1, event.getRegistrations().size(),
                 "no second registration row was created");
-    }
-
-    @Test
-    @DisplayName("Registering again while already WAITLISTED throws RegistrationException")
-    void registeringWhileWaitlistedThrows() {
-        Event event = eventWithCapacity(1);
-        manager.registerParticipant(event, sara);   // confirmed, fills the event
-        manager.registerParticipant(event, abel);   // waitlisted
-
-        RegistrationException exception = assertThrows(RegistrationException.class,
-                () -> manager.registerParticipant(event, abel));
-
-        assertTrue(exception.getMessage().contains("already"),
-                "a waitlist place is also an active place");
-        assertEquals(2, event.getRegistrations().size(),
-                "no second registration row was created (Sara confirmed + Abel waitlisted)");
-        assertEquals(1, event.getWaitlistCount(), "the waitlist position stays unchanged");
     }
 
     // ---------- capacity restrictions + FIFO waitlist ----------

@@ -16,24 +16,39 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 
-// Command-line utility for rebuilding or idempotently seeding the SITogether
-// presentation database (sitogether-demo.db) using ONLY the original existing
-// campus rooms.
-//
-// Usage:
-//   DemoDataSetup                 -> seeds SITogether/sitogether-demo.db (idempotent, preserves rooms)
-//   DemoDataSetup --reset         -> backs up sitogether-demo.db, resets non-room tables while
-//                                    preserving the original campus rooms, then seeds fresh
-//   DemoDataSetup --target <path> -> seeds the specified SQLite file (idempotent)
-//   DemoDataSetup --target <path> --reset -> backs up & resets ONLY if filename contains "demo"
+/**
+ * Command-line utility for rebuilding or idempotently seeding the
+ * SITogether presentation database ({@code sitogether-demo.db}) using
+ * ONLY the original existing campus rooms.
+ *
+ * <p>Usage:
+ * <ul>
+ *   <li>{@code DemoDataSetup} - seeds {@code sitogether-demo.db}
+ *       (idempotent, preserves rooms)</li>
+ *   <li>{@code DemoDataSetup --reset} - backs up the demo database,
+ *       resets the non-room tables while preserving the original campus
+ *       rooms, then seeds fresh</li>
+ *   <li>{@code DemoDataSetup --target <path>} - seeds the specified
+ *       SQLite file (idempotent)</li>
+ *   <li>{@code DemoDataSetup --target <path> --reset} - backs up and
+ *       resets, ONLY if the filename contains "demo"</li>
+ * </ul>
+ */
 public final class DemoDataSetup {
 
+    /** The file name of the presentation database. */
     public static final String DEMO_DB_FILENAME = "sitogether-demo.db";
     private static final DateTimeFormatter BACKUP_TS = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss");
 
     private DemoDataSetup() {
     }
 
+    /**
+     * Resolves the default path of the demo database: the directory of
+     * the application database plus the demo file name.
+     *
+     * @return the absolute default path of {@code sitogether-demo.db}
+     */
     public static Path resolveDefaultDemoDatabasePath() {
         Path defaultDb = DatabaseConnection.resolveDefaultDatabasePath();
         Path parent = defaultDb.getParent();
@@ -41,6 +56,16 @@ public final class DemoDataSetup {
                 .toAbsolutePath().normalize();
     }
 
+    /**
+     * Runs the setup utility with the given arguments, seeds the demo
+     * database and prints a summary of what was added.
+     *
+     * @param args optional {@code --reset} and {@code --target <path>}
+     *             arguments
+     * @throws IOException when the backup or the room copy fails
+     * @throws IllegalArgumentException for unknown arguments or when a
+     *         reset is attempted on a file without "demo" in its name
+     */
     public static void main(String[] args) throws IOException {
         boolean reset = false;
         Path targetPath = null;
@@ -88,7 +113,14 @@ public final class DemoDataSetup {
         }
     }
 
-    // Creates a timestamped backup copy of targetPath before resetting.
+    /**
+     * Creates a timestamped backup copy of the given database file
+     * before a reset.
+     *
+     * @param targetPath the database file to back up
+     * @return the path of the created backup copy
+     * @throws IOException when the file cannot be copied
+     */
     public static Path createBackup(Path targetPath) throws IOException {
         Path normalized = targetPath.toAbsolutePath().normalize();
         Path backupPath = Paths.get(normalized + ".backup-" + LocalDateTime.now().format(BACKUP_TS));
@@ -96,11 +128,23 @@ public final class DemoDataSetup {
         return backupPath;
     }
 
-    // Deletes only records in registrations, events, students, staff (in
-    // foreign-key safe order) while keeping original campus rooms intact.
-    // If the target demo DB is missing, empty, or contains obsolete invented
-    // "Demo " rooms from an earlier run, its rooms are copied verbatim from
-    // the original rooms in sourceRoomsDb.
+    /**
+     * Resets the demo database while keeping the original campus rooms
+     * intact.
+     *
+     * <p>Only the records in {@code registrations}, {@code events},
+     * {@code students} and {@code staff} are deleted (in foreign-key
+     * safe order). If the target demo database is missing, empty, or
+     * contains obsolete invented {@code "Demo "} rooms from an earlier
+     * run, its rooms are copied verbatim from the original rooms in the
+     * source rooms database.
+     *
+     * @param targetPath the demo database to reset
+     * @param sourceRoomsDb the database holding the original campus rooms
+     * @throws IOException when the reset or the room copy fails
+     * @throws IllegalArgumentException when the filename does not
+     *         contain "demo"
+     */
     public static void resetKeepingExistingRooms(Path targetPath, Path sourceRoomsDb) throws IOException {
         Path normalized = targetPath.toAbsolutePath().normalize();
         assertDemoDatabaseFilename(normalized);
@@ -186,6 +230,14 @@ public final class DemoDataSetup {
         }
     }
 
+    /**
+     * Loads the original campus rooms from the given database, skipping
+     * obsolete synthetic {@code "Demo "} rooms if present.
+     *
+     * @param sourceRoomsDb the database holding the original rooms
+     * @return the original campus rooms
+     * @throws IllegalStateException when the source database contains no rooms
+     */
     public static List<Room> loadOriginalRooms(Path sourceRoomsDb) {
         DatabaseConnection source = DatabaseConnection.openFile(sourceRoomsDb);
         try {
@@ -203,7 +255,18 @@ public final class DemoDataSetup {
         }
     }
 
-    // Safety guard: refuses to reset any database whose filename does not contain "demo".
+    /**
+     * Deletes the demo database files (database, WAL and SHM side
+     * files).
+     *
+     * <p>Safety guard: refuses any database whose filename does not
+     * contain "demo".
+     *
+     * @param targetPath the demo database to delete
+     * @throws IOException when the files cannot be deleted
+     * @throws IllegalArgumentException when the filename does not
+     *         contain "demo"
+     */
     public static void resetDemoDatabaseFiles(Path targetPath) throws IOException {
         Path normalized = targetPath.toAbsolutePath().normalize();
         assertDemoDatabaseFilename(normalized);

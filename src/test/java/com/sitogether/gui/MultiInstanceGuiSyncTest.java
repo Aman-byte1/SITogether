@@ -34,8 +34,16 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
-// GUI test verifying automatic background synchronization in CoordinatorScreen
-// and ParticipantsPane without overwriting unsaved EventFormPane inputs.
+/**
+ * GUI test verifying the automatic background synchronization of the
+ * {@link com.sitogether.gui.CoordinatorScreen} and its panes without
+ * overwriting unsaved {@link com.sitogether.gui.EventFormPane} inputs:
+ * another instance cancels a participant, and the coordinator screen
+ * must show the promoted participant a moment later while the unsaved
+ * form text survives.
+ *
+ * <p>Needs a display; run with the {@code gui-tests} profile.
+ */
 @Tag("gui")
 class MultiInstanceGuiSyncTest {
 
@@ -77,6 +85,10 @@ class MultiInstanceGuiSyncTest {
             app.stop();
         }
         System.clearProperty("sitogether.db");
+        // Closing the stage implicitly exits the JavaFX toolkit of this JVM.
+        // The gui-tests profile runs every test class in its own JVM, so the
+        // next class starts with a fresh toolkit (a shut-down toolkit can
+        // never be restarted in the same JVM).
         Platform.exit();
     }
 

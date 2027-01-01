@@ -1,0 +1,1 @@
+packageSearchIndex = [{"l":"All Packages","u":"allpackages-index.html","k":"18"},{"l":"com.sitogether.app"},{"l":"com.sitogether.dao"},{"l":"com.sitogether.enums"},{"l":"com.sitogether.exception"},{"l":"com.sitogether.gui"},{"l":"com.sitogether.model"},{"l":"com.sitogether.service"},{"l":"com.sitogether.util"}];updateSearchResults();

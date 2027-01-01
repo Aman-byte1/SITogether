@@ -20,11 +20,24 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 
-// CoordinatorScreen is the workplace for coordinators and instructors.
-// It has three tabs:
-// - "Events": the event list with full details and the cancel action,
-// - "Create / Edit Event": the event form (also used for editing),
-// - "Participants & Attendance": participant lists, waitlist, attendance.
+/**
+ * The workplace for coordinators and instructors.
+ *
+ * <p>It has four tabs:
+ * <ul>
+ *   <li>{@code Events}: the event list with full details and the cancel
+ *       action,</li>
+ *   <li>{@code Create / Edit Event}: the event form (also used for
+ *       editing),</li>
+ *   <li>{@code Participants & Attendance}: participant lists, FIFO
+ *       waitlist, attendance recording,</li>
+ *   <li>{@code Resources}: the campus resource inventory and the
+ *       resource requests of the events (professor's comment 1).</li>
+ * </ul>
+ *
+ * <p>A background auto-refresh keeps all tabs in sync with other
+ * running instances while preserving unsaved form inputs.
+ */
 public class CoordinatorScreen extends BorderPane implements RefreshableScreen {
 
     private final SitogetherApp app;
@@ -33,27 +46,45 @@ public class CoordinatorScreen extends BorderPane implements RefreshableScreen {
     private final VBox detailsBox = new VBox(6);
     private final EventFormPane eventForm;
     private final ParticipantsPane participantsPane;
+    private final ResourcePane resourcePane;
     private final Label actionStatus = new Label("");
     private final AutoRefreshScheduler autoRefresh;
     private Event selectedEvent;
     private String selectedEventId;
     private boolean suppressSelectionUpdate;
 
+    /**
+     * Builds the coordinator workplace with all four tabs, fills the
+     * event table and starts the background auto-refresh.
+     *
+     * @param app the application used for navigation and data access
+     */
     public CoordinatorScreen(SitogetherApp app) {
         this.app = app;
         eventForm = new EventFormPane(app.getContext(), this::refreshAll);
         participantsPane = new ParticipantsPane(app.getContext());
+        resourcePane = new ResourcePane(app.getContext());
         setTop(buildHeader());
         setCenter(buildTabs());
         refreshAll();
         autoRefresh = new AutoRefreshScheduler(this, app.getContext(), this::refreshFromSync);
     }
 
+    /**
+     * Stops the background auto-refresh task of this screen. Called by
+     * {@link com.sitogether.app.SitogetherApp} when navigating away.
+     */
     @Override
     public void stopAutoRefresh() {
         autoRefresh.stop();
     }
 
+    /**
+     * Builds the teal header with the screen title and the main menu
+     * button.
+     *
+     * @return the header layout
+     */
     private HBox buildHeader() {
         HBox header = new HBox(16);
         header.setPadding(new Insets(16, 28, 16, 28));
@@ -74,6 +105,12 @@ public class CoordinatorScreen extends BorderPane implements RefreshableScreen {
         return header;
     }
 
+    /**
+     * Builds the four tabs of the coordinator workplace. Selecting the
+     * participants or resources tab reloads the latest data first.
+     *
+     * @return the tab pane with all tabs
+     */
     private TabPane buildTabs() {
         TabPane tabs = new TabPane();
         tabs.setTabClosingPolicy(TabPane.TabClosingPolicy.UNAVAILABLE);
@@ -81,8 +118,9 @@ public class CoordinatorScreen extends BorderPane implements RefreshableScreen {
         Tab eventsTab = new Tab("Events", buildEventsView());
         Tab formTab = new Tab("Create / Edit Event", buildFormView());
         Tab participantsTab = new Tab("Participants & Attendance", participantsPane);
+        Tab resourcesTab = new Tab("Resources", resourcePane);
 
-        tabs.getTabs().addAll(eventsTab, formTab, participantsTab);
+        tabs.getTabs().addAll(eventsTab, formTab, participantsTab, resourcesTab);
 
         // Keep the participants list up to date when the tab becomes visible.
         participantsTab.setOnSelectionChanged(e -> {
@@ -95,9 +133,26 @@ public class CoordinatorScreen extends BorderPane implements RefreshableScreen {
                 participantsPane.refreshFromSync();
             }
         });
+        // Same for the resource inventory tab.
+        resourcesTab.setOnSelectionChanged(e -> {
+            if (resourcesTab.isSelected()) {
+                try {
+                    app.getContext().reloadIfChanged();
+                } catch (RuntimeException ignored) {
+                    // Fall back to current loaded state.
+                }
+                resourcePane.refreshFromSync();
+            }
+        });
         return tabs;
     }
 
+    /**
+     * Builds the events tab with the toolbar (create, edit, participants,
+     * cancel, refresh), the events table and the details panel.
+     *
+     * @return the events tab layout
+     */
     private VBox buildEventsView() {
         VBox view = new VBox(14);
         view.setPadding(new Insets(18));
@@ -172,6 +227,11 @@ public class CoordinatorScreen extends BorderPane implements RefreshableScreen {
 
     private Label detailsTitle;
 
+    /**
+     * Builds the tab that embeds the scrollable {@link EventFormPane}.
+     *
+     * @return the event form tab layout
+     */
     private VBox buildFormView() {
         VBox view = new VBox();
         view.setPadding(new Insets(18));
@@ -183,6 +243,12 @@ public class CoordinatorScreen extends BorderPane implements RefreshableScreen {
         return view;
     }
 
+    /**
+     * Selects the tab with the given name, used by the toolbar buttons
+     * to jump to the form or the participants tab.
+     *
+     * @param tabName the exact name of the tab to select
+     */
     private void switchToTab(String tabName) {
         TabPane tabs = (TabPane) getCenter();
         for (Tab tab : tabs.getTabs()) {
@@ -195,6 +261,10 @@ public class CoordinatorScreen extends BorderPane implements RefreshableScreen {
 
     // ---------- event table ----------
 
+    /**
+     * Builds the columns of the events table (ID, event, participation,
+     * status, date, confirmed count).
+     */
     private void buildEventsTableColumns() {
         TableColumn<Event, String> idColumn = new TableColumn<>("ID");
         idColumn.setCellValueFactory(data -> new SimpleStringProperty(data.getValue().getEventId()));
@@ -233,6 +303,10 @@ public class CoordinatorScreen extends BorderPane implements RefreshableScreen {
         }
     }
 
+    /**
+     * Reloads everything from the database on the explicit Refresh
+     * button and updates all tabs.
+     */
     private void manualRefresh() {
         try {
             app.getContext().reloadFromDatabase();
@@ -242,12 +316,21 @@ public class CoordinatorScreen extends BorderPane implements RefreshableScreen {
         }
     }
 
-    // Background sync never touches EventFormPane so unsaved inputs are preserved.
+    /**
+     * Updates all tabs after a background auto-refresh. The sync never
+     * touches the {@link EventFormPane}, so unsaved inputs are
+     * preserved.
+     */
     private void refreshFromSync() {
         refreshAll();
         participantsPane.refreshFromSync();
+        resourcePane.refreshFromSync();
     }
 
+    /**
+     * Refreshes the events table from the current context data while
+     * preserving the selected event (matched by ID).
+     */
     private void refreshAll() {
         suppressSelectionUpdate = true;
         try {
@@ -266,6 +349,9 @@ public class CoordinatorScreen extends BorderPane implements RefreshableScreen {
         refreshDetails();
     }
 
+    /**
+     * Rebuilds the details panel for the currently selected event.
+     */
     private void refreshDetails() {
         detailsBox.getChildren().clear();
         if (selectedEvent == null) {
@@ -277,6 +363,11 @@ public class CoordinatorScreen extends BorderPane implements RefreshableScreen {
         }
     }
 
+    /**
+     * Cancels the selected event after a confirmation dialog. The
+     * shared context releases the event's reusable equipment and the
+     * FIFO waitlist is not promoted (cancelled events never promote).
+     */
     private void cancelSelectedEvent() {
         if (selectedEvent == null) {
             actionStatus.setText("Select an event in the table first.");

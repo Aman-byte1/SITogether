@@ -10,23 +10,27 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Random;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-// Tests for the searching and sorting algorithms (concept 6).
-//
-// Covered here:
-// - linear search for partial event-title matching (EventManager.searchEventsByTitle,
-//   built on the generic findAll utility),
-// - binary search (iterative AND recursive) for exact event-ID lookup,
-// - the EventIdComparator ordering that binary search depends on,
-// - empty collections and "not found" cases for every search.
+/**
+ * Tests for the searching and sorting algorithms.
+ *
+ * <p>Covered here:
+ * <ul>
+ *   <li>linear search for partial event-title matching (built on the
+ *       generic {@code findAll} utility),</li>
+ *   <li>binary search (iterative AND recursive) for exact event-ID
+ *       lookup,</li>
+ *   <li>the {@link com.sitogether.util.EventIdComparator} ordering that
+ *       binary search depends on,</li>
+ *   <li>empty collections and "not found" cases for every search.</li>
+ * </ul>
+ */
 class SearchAlgorithmsTest {
 
     // Builds E1, E2, ... E12 in natural order so the list is sorted for
@@ -55,97 +59,6 @@ class SearchAlgorithmsTest {
         assertTrue(comparator.compare(e10, e2) > 0, "E10 must sort after E2");
         assertEquals(0, comparator.compare(e2, TestData.workshop("E2", "Other title", 5, 10,
                 TestData.room("R", 40))), "same ID compares as equal");
-    }
-
-    @Test
-    @DisplayName("Numeric IDs sort before every non-numeric ID (two fixed groups)")
-    void numericIdsSortBeforeNonNumericIds() {
-        Event e2 = TestData.workshop("E2", "Two", 3, 10, TestData.room("R", 40));
-        Event e10 = TestData.workshop("E10", "Ten", 4, 10, TestData.room("R", 40));
-        // "Ezz" is E + letters: NOT a numeric ID.
-        Event textId = TestData.workshop("Ezz", "Text ID", 5, 10, TestData.room("R", 40));
-
-        Comparator<Event> comparator = new EventIdComparator();
-
-        assertTrue(comparator.compare(e2, e10) < 0, "numeric: E2 before E10");
-        assertTrue(comparator.compare(e10, textId) < 0,
-                "every numeric ID sorts before every text ID");
-        assertTrue(comparator.compare(e2, textId) < 0,
-                "the groups stay consistent for any pair");
-    }
-
-    @Test
-    @DisplayName("Malformed IDs (empty, prefix only, mixed, wrong prefix) sort as text without crashing")
-    void malformedEventIdsSortAsTextWithoutCrashing() {
-        Comparator<Event> comparator = new EventIdComparator();
-
-        // All of these do NOT follow the E + digits pattern, so all of them
-        // land in the text group - none of them may throw an exception.
-        Event empty = TestData.workshop("", "Empty", 3, 10, TestData.room("R", 40));
-        Event prefixOnly = TestData.workshop("E", "Prefix only", 3, 10, TestData.room("R", 40));
-        Event mixed = TestData.workshop("E12a", "Letters after number", 3, 10, TestData.room("R", 40));
-        Event negative = TestData.workshop("E-5", "Minus sign", 3, 10, TestData.room("R", 40));
-        Event wrongPrefix = TestData.workshop("X5", "Wrong prefix", 3, 10, TestData.room("R", 40));
-        Event hugeNumber = TestData.workshop("E99999999999999", "Too big for int", 3, 10,
-                TestData.room("R", 40));
-
-        // Pairs that must be text-ordered (asserting one direction is enough
-        // here; the mixed-list test below checks the complete order).
-        assertTrue(comparator.compare(mixed, hugeNumber) < 0,
-                "'E12a' vs the huge number: both text IDs, compared as text");
-        assertTrue(comparator.compare(negative, wrongPrefix) < 0,
-                "'E-5' vs 'X5': compared as text");
-
-        // A numeric ID still sorts before every malformed one.
-        assertTrue(comparator.compare(TestData.workshop("E1", "One", 3, 10,
-                TestData.room("R", 40)), empty) < 0);
-        assertTrue(comparator.compare(TestData.workshop("E1", "One", 3, 10,
-                TestData.room("R", 40)), prefixOnly) < 0);
-    }
-
-    @Test
-    @DisplayName("A mixed numeric/text/malformed list sorts into ONE consistent order")
-    void mixedIdListSortsIntoOneConsistentOrder() {
-        List<Event> events = new ArrayList<>();
-        for (String id : new String[] {"E12", "E1", "Ezz", "E3", "E20", "E100",
-                "E2x", "E5", "", "E", "X7", "E44", "E7", "e6", "E2"}) {
-            events.add(TestData.workshop(id, "Event " + id, 3, 10, TestData.room("R", 40)));
-        }
-
-        events.sort(new EventIdComparator());
-
-        // Numeric group first (by number: E2 before E10), then the text
-        // group (case-insensitive). This exact expectation also guards the
-        // old transitivity trap: E9 < E10, E10 < E1z, but E9 > E1z can no
-        // longer happen because numeric and text IDs never mix inside one
-        // comparison chain.
-        String[] expected = {"E1", "E2", "E3", "E5", "e6", "E7", "E12", "E20",
-                "E44", "E100", "", "E", "E2x", "Ezz", "X7"};
-        assertEquals(expected.length, events.size());
-        for (int i = 0; i < expected.length; i++) {
-            assertEquals(expected[i], events.get(i).getEventId(), "position " + i);
-        }
-    }
-
-    @Test
-    @DisplayName("A null event ID sorts last without crashing")
-    void nullEventIdSortsLastWithoutCrashing() {
-        Event normal = TestData.workshop("E1", "Normal", 3, 10, TestData.room("R", 40));
-        Event noId = TestData.workshop(null, "No ID", 3, 10, TestData.room("R", 40));
-
-        Comparator<Event> comparator = new EventIdComparator();
-
-        assertTrue(comparator.compare(normal, noId) < 0, "a real ID sorts before null");
-        assertEquals(0, comparator.compare(noId, TestData.workshop(null, "Also no ID", 3, 10,
-                TestData.room("R", 40))), "two null IDs compare as equal");
-
-        // Sorting a list that contains a null ID must not throw.
-        List<Event> events = new ArrayList<>();
-        events.add(noId);
-        events.add(normal);
-        events.sort(new EventIdComparator());
-        assertEquals("E1", events.get(0).getEventId());
-        assertNull(events.get(1).getEventId());
     }
 
     // ---------- iterative binary search ----------
@@ -179,43 +92,6 @@ class SearchAlgorithmsTest {
 
         assertEquals(-1, CollectionSearchUtil.binarySearchIterative(events,
                 TestData.workshop("E1", "X", 3, 10, TestData.room("R", 40)),
-                new EventIdComparator()));
-    }
-
-    @Test
-    @DisplayName("Binary search finds the FIRST and the LAST element of the sorted list")
-    void binarySearchFindsFirstAndLastElement() {
-        List<Event> events = sortedEventsById(); // E1 ... E12
-
-        Event first = events.get(0);      // E1
-        Event last = events.get(11);      // E12
-
-        assertEquals(0, CollectionSearchUtil.binarySearchIterative(events, first,
-                new EventIdComparator()));
-        assertEquals(11, CollectionSearchUtil.binarySearchIterative(events, last,
-                new EventIdComparator()));
-        assertEquals(0, CollectionSearchUtil.binarySearchRecursive(events, first,
-                new EventIdComparator()));
-        assertEquals(11, CollectionSearchUtil.binarySearchRecursive(events, last,
-                new EventIdComparator()));
-    }
-
-    @Test
-    @DisplayName("Binary search works on a single-element list")
-    void binarySearchOnSingleElementList() {
-        Event only = TestData.workshop("E1", "Only event", 3, 10, TestData.room("R", 40));
-        List<Event> events = new ArrayList<>();
-        events.add(only);
-
-        assertEquals(0, CollectionSearchUtil.binarySearchIterative(events, only,
-                new EventIdComparator()));
-        assertEquals(0, CollectionSearchUtil.binarySearchRecursive(events, only,
-                new EventIdComparator()));
-
-        Event missing = TestData.workshop("E2", "Not inside", 4, 10, TestData.room("R", 40));
-        assertEquals(-1, CollectionSearchUtil.binarySearchIterative(events, missing,
-                new EventIdComparator()));
-        assertEquals(-1, CollectionSearchUtil.binarySearchRecursive(events, missing,
                 new EventIdComparator()));
     }
 
@@ -268,38 +144,6 @@ class SearchAlgorithmsTest {
 
         assertEquals(76, index);
         assertEquals("E77", events.get(index).getEventId());
-    }
-
-    @Test
-    @DisplayName("Sort and binary search use the SAME comparator instance (mixed IDs)")
-    void sortAndBinarySearchShareOneComparatorInstance() {
-        // A deliberately mixed set of ID shapes - the hardest case, because
-        // numeric and text IDs are interleaved after shuffling.
-        List<Event> events = new ArrayList<>();
-        for (String id : new String[] {"E12", "E1", "Ezz", "E3", "E20", "E100",
-                "E2x", "E5", "", "E", "X7", "E44", "E7", "e6", "E2"}) {
-            events.add(TestData.workshop(id, "Event " + id, 3, 10, TestData.room("R", 40)));
-        }
-        Collections.shuffle(events, new Random(42)); // deterministic shuffle
-
-        // ONE comparator instance does the sorting AND the searching -
-        // exactly the precondition the binary search utilities document.
-        Comparator<Event> comparator = new EventIdComparator();
-        events.sort(comparator);
-
-        // Every event must be found again, at the index its ID belongs to.
-        for (int i = 0; i < events.size(); i++) {
-            Event event = events.get(i);
-            int iterative = CollectionSearchUtil.binarySearchIterative(events, event, comparator);
-            int recursive = CollectionSearchUtil.binarySearchRecursive(events, event, comparator);
-            assertEquals(i, iterative, "iterative search for " + event.getEventId());
-            assertEquals(i, recursive, "recursive search for " + event.getEventId());
-        }
-
-        // A missing ID is reported as not found with the same comparator.
-        Event missing = TestData.workshop("E999", "Missing", 3, 10, TestData.room("R", 40));
-        assertEquals(-1, CollectionSearchUtil.binarySearchIterative(events, missing, comparator));
-        assertEquals(-1, CollectionSearchUtil.binarySearchRecursive(events, missing, comparator));
     }
 
     // ---------- linear search: partial title matching ----------

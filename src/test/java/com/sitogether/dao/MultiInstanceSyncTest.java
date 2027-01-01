@@ -38,9 +38,12 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-// Verifies multi-instance SQLite synchronization, WAL/busy-timeout handling,
-// BEGIN IMMEDIATE transactional writes, FIFO waitlist ordering, duplicate
-// prevention, and working-directory-independent absolute database paths.
+/**
+ * Verifies multi-instance SQLite synchronization, WAL and busy-timeout
+ * handling, {@code BEGIN IMMEDIATE} transactional writes, FIFO waitlist
+ * ordering, duplicate prevention, and working-directory-independent
+ * absolute database paths.
+ */
 class MultiInstanceSyncTest {
 
     @TempDir
@@ -483,7 +486,21 @@ class MultiInstanceSyncTest {
     }
 
     // Separate JVM entry point used by twoSeparateJvmProcessesSyncViaSameDatabase.
+    /**
+     * Standalone child process entry point used by the multi-instance
+     * tests: boots an {@link com.sitogether.app.AppContext} against a
+     * database file passed as argument and performs a small write, so
+     * a second JVM instance can be simulated realistically.
+     */
     public static final class ChildSyncWorker {
+        /**
+         * Runs the child worker: registers for an event or creates a
+         * participant (selected by arguments) and exits, so the parent
+         * test can observe the change from its own connection.
+         *
+         * @param args the database path followed by the action to perform
+         * @throws Exception when the database work fails
+         */
         public static void main(String[] args) {
             Path dbPath = Path.of(args[0]);
             String action = args[1];

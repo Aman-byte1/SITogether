@@ -19,15 +19,17 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrowsExactly;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-// Tests that the custom exceptions are actually thrown by the service
-// layer for invalid operations (concept 2: Exception Handling).
-//
-// Each test documents ONE of the example situations from the course:
-// - a participant registers for an event that does not exist,
-// - a participant registers twice / without eligibility,
-// - a room is already reserved.
-// The DatabaseException trigger (a closed database) is covered in
-// DatabaseIntegrationTest, because it needs a real SQLite file.
+/**
+ * Tests that the custom exceptions are actually thrown by the service
+ * layer for invalid operations.
+ *
+ * <p>Each test documents one of the example situations: a participant
+ * registers for an event that does not exist, registers twice or
+ * without eligibility, or a room is already reserved. The
+ * {@link com.sitogether.exception.DatabaseException} trigger (a closed
+ * database) is covered in {@code DatabaseIntegrationTest}, because it
+ * needs a real SQLite file.
+ */
 class CustomExceptionsTest {
 
     private EventManager eventManager;

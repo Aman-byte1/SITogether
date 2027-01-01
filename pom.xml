@@ -69,6 +69,19 @@
                     <mainClass>com.sitogether.app.SitogetherApp</mainClass>
                 </configuration>
             </plugin>
+
+            <!-- Generates the HTML documentation with "mvn javadoc:javadoc"
+                 into target/site/apidocs. The doclint checks stay enabled
+                 so broken tags or wrong @param names fail the build. -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-javadoc-plugin</artifactId>
+                <version>3.6.3</version>
+                <configuration>
+                    <release>17</release>
+                    <encoding>UTF-8</encoding>
+                </configuration>
+            </plugin>
         </plugins>
     </build>
 
@@ -92,6 +105,15 @@
                         <configuration>
                             <excludedGroups combine.self="override"></excludedGroups>
                             <groups>gui</groups>
+                            <!-- Each GUI test class boots the real JavaFX toolkit
+                                 and closes its stage at the end. Closing the last
+                                 stage implicitly EXITS the toolkit, and a shut-down
+                                 toolkit can never be restarted inside the same JVM
+                                 (the next class would hang in Platform.startup).
+                                 One fresh JVM per test class gives every class a
+                                 clean toolkit. -->
+                            <forkCount>1</forkCount>
+                            <reuseForks>false</reuseForks>
                             <!-- The default JavaFX jars contain the classes but
                                  NO native libraries (those live in the platform
                                  jars Maven resolves for compilation). For the

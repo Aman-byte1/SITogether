@@ -1,15 +1,22 @@
 package com.sitogether.gui;
 
 import com.sitogether.app.AppContext;
+import com.sitogether.enums.EventPriority;
 import com.sitogether.enums.EventScope;
 import com.sitogether.enums.ParticipationType;
+import com.sitogether.enums.ResourceCategory;
 import com.sitogether.enums.StaffRole;
 import com.sitogether.model.ClubGathering;
 import com.sitogether.model.Event;
 import com.sitogether.model.GuestSpeaker;
+import com.sitogether.model.Resource;
+import com.sitogether.model.ResourceRequest;
 import com.sitogether.model.Room;
 import com.sitogether.model.Seminar;
 import com.sitogether.model.Workshop;
+import com.sitogether.service.ResourceManager;
+import com.sitogether.service.SchedulingManager;
+import javafx.beans.property.SimpleStringProperty;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javafx.geometry.Pos;
@@ -18,6 +25,8 @@ import javafx.scene.control.CheckBox;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.DatePicker;
 import javafx.scene.control.Label;
+import javafx.scene.control.TableColumn;
+import javafx.scene.control.TableView;
 import javafx.scene.control.TextArea;
 import javafx.scene.control.TextField;
 import javafx.scene.layout.FlowPane;
@@ -32,10 +41,22 @@ import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
 
-// EventFormPane is the form the coordinator uses to publish a new event
-// and to edit an existing one. The same layout is reused for both jobs:
-// in edit mode the fields are filled with the event's values and the
-// button says "Save changes" instead of "Publish event".
+/**
+ * The form the coordinator uses to publish a new event and to edit an
+ * existing one.
+ *
+ * <p>The same layout is reused for both jobs: in edit mode the fields
+ * are filled with the event's values and the button says "Save changes"
+ * instead of "Publish event". The form covers all five sections: event
+ * information, audience and participation, schedule with priority,
+ * multi-room suggestions and capacity, guest speaker, and the resource
+ * requests of professor's comment 1.
+ *
+ * <p>The form never writes to the database directly; every save goes
+ * through {@link com.sitogether.app.AppContext} so all validation rules
+ * (rooms, capacity, resources) are applied against the latest committed
+ * state.
+ */
 public class EventFormPane extends VBox {
 
     private final AppContext context;
@@ -74,12 +95,33 @@ public class EventFormPane extends VBox {
     private final ComboBox<Room> roomCombo = new ComboBox<>();
     private final Label roomHint = UITheme.cardHint("");
 
+    // Priority (professor's comment 2): influences the scheduling
+    // suggestions, but never moves existing bookings.
+    private final ComboBox<EventPriority> priorityCombo =
+            new ComboBox<>(FXCollections.observableArrayList(EventPriority.values()));
+
+    // Multi-room arrangement: the additional rooms the coordinator approved
+    // from a suggestion. The main room stays selected in the roomCombo.
+    private final List<Room> selectedAdditionalRooms = new ArrayList<>();
+    private final Label additionalRoomsLabel = UITheme.cardHint("");
+    private final ComboBox<Suggestion> suggestionsCombo = new ComboBox<>();
+
     // Guest speaker
     private final CheckBox speakerCheckBox = new CheckBox("This event has a guest speaker");
     private final TextField speakerNameField = new TextField();
     private final TextField speakerOrgField = new TextField();
     private final TextField speakerTopicField = new TextField();
     private final TextField speakerContactField = new TextField();
+
+    // Resources (professor's comment 1): the requested resources of the
+    // event with their quantities.
+    private final ComboBox<Resource> resourceCombo = new ComboBox<>();
+    private final TextField resourceQuantityField = new TextField();
+    private final ObservableList<ResourceRequest> resourceRequestRows =
+            FXCollections.observableArrayList();
+    private final TableView<ResourceRequest> resourceRequestTable =
+            new TableView<>(resourceRequestRows);
+    private final Label resourceHint = UITheme.cardHint("");
 
     private final Label modeLabel = UITheme.cardTitle("Publish a new event");
     private final Button submitButton = UITheme.primaryButton("Publish event");
@@ -96,9 +138,17 @@ public class EventFormPane extends VBox {
             "Note: the event type, participation type, audience scope, department, "
             + "academic year and staff roles cannot be changed anymore after an "
             + "event has been published. These settings are locked while editing. "
-            + "Title, description, date, time, capacity, room and guest speaker "
-            + "stay editable.");
+            + "Title, description, date, time, capacity, room, priority, resources "
+            + "and guest speaker stay editable.");
 
+    /**
+     * Builds the event form and puts it into create mode.
+     *
+     * @param context the application context used for all data access
+     *                (recommendations, availability checks, saving)
+     * @param onEventChanged callback run after a successful save so the
+     *                       coordinator screen can refresh its tables
+     */
     public EventFormPane(AppContext context, Runnable onEventChanged) {
         this.context = context;
         this.onEventChanged = onEventChanged;
@@ -108,6 +158,11 @@ public class EventFormPane extends VBox {
         resetToCreateMode();
     }
 
+    /**
+     * Builds all five form sections, the buttons and the status
+     * message, and wires the listeners that show and hide audience
+     * fields, recompute the capacity note and update the room labels.
+     */
     private void buildForm() {
         getChildren().add(modeLabel);
 
@@ -200,6 +255,31 @@ public class EventFormPane extends VBox {
         HBox.setHgrow(roomCombo, Priority.ALWAYS);
         roomRow.getChildren().addAll(roomCombo, findRoomsButton);
 
+        // Priority combo with readable names (Low, Normal, High, Critical).
+        priorityCombo.setMaxWidth(Double.MAX_VALUE);
+        priorityCombo.setConverter(new javafx.util.StringConverter<>() {
+            @Override public String toString(EventPriority priority) {
+                return priority == null ? null : priority.getDisplayName();
+            }
+            @Override public EventPriority fromString(String text) { return null; }
+        });
+
+        // The suggestion combo lists the alternatives of the SchedulingManager
+        // (multi-room arrangements and alternative time slots). Selecting one
+        // applies it to the form; the coordinator reviews it before saving.
+        suggestionsCombo.setMaxWidth(Double.MAX_VALUE);
+        suggestionsCombo.setPromptText("No suggestions needed");
+        suggestionsCombo.setOnAction(e -> {
+            Suggestion suggestion = suggestionsCombo.getValue();
+            if (suggestion != null) {
+                suggestion.action.run();
+            }
+        });
+
+        // Changing the main room updates the "Extra rooms" summary, so the
+        // combined capacity of a multi-room arrangement stays visible.
+        roomCombo.valueProperty().addListener((obs, old, newRoom) -> updateRoomLabels());
+
         GridPane scheduleGrid = formGrid();
         scheduleGrid.add(UITheme.formLabel("Capacity:"), 0, 0);
         scheduleGrid.add(capacityField, 1, 0);
@@ -209,6 +289,15 @@ public class EventFormPane extends VBox {
         scheduleGrid.add(UITheme.formLabel("Room:"), 0, 2);
         scheduleGrid.add(roomRow, 1, 2);
         scheduleGrid.add(new VBox(2, roomHint), 2, 2);
+        scheduleGrid.add(UITheme.formLabel("Priority:"), 0, 3);
+        scheduleGrid.add(priorityCombo, 1, 3);
+        scheduleGrid.add(new VBox(2, UITheme.cardHint(
+                "High/Critical events: the search for alternative times also checks "
+                        + "following days. Existing bookings are never moved automatically.")), 2, 3);
+        scheduleGrid.add(UITheme.formLabel("Extra rooms:"), 0, 4);
+        scheduleGrid.add(additionalRoomsLabel, 1, 4);
+        scheduleGrid.add(UITheme.formLabel("Suggestions:"), 0, 5);
+        scheduleGrid.add(suggestionsCombo, 1, 5);
         card.getChildren().add(scheduleGrid);
 
         // ----- section 4: guest speaker -----
@@ -229,6 +318,39 @@ public class EventFormPane extends VBox {
         speakerGrid.add(speakerContactField, 1, 3);
         card.getChildren().addAll(speakerCheckBox, speakerGrid);
 
+        // ----- section 5: resources -----
+        card.getChildren().add(UITheme.cardSectionTitle("5. Resources (optional)"));
+        resourceCombo.setMaxWidth(Double.MAX_VALUE);
+        resourceCombo.setPromptText("No resources in the inventory yet");
+        resourceCombo.setConverter(new javafx.util.StringConverter<>() {
+            @Override public String toString(Resource resource) {
+                return resource == null ? null : resource.getName() + " (" + resource.getCategory().getDisplayName()
+                        + ", available: " + resource.getAvailableQuantity() + ")";
+            }
+            @Override public Resource fromString(String text) { return null; }
+        });
+        resourceQuantityField.setPromptText("Quantity");
+        resourceQuantityField.setPrefWidth(110);
+
+        Button addRequestButton = UITheme.cardSecondaryButton("Add request");
+        addRequestButton.setOnAction(e -> addResourceRequest());
+        Button removeRequestButton = UITheme.cardSecondaryButton("Remove selected request");
+        removeRequestButton.setOnAction(e -> removeResourceRequest());
+
+        HBox resourceRow = new HBox(10);
+        resourceRow.setAlignment(Pos.CENTER_LEFT);
+        HBox.setHgrow(resourceCombo, Priority.ALWAYS);
+        resourceRow.getChildren().addAll(resourceCombo, resourceQuantityField, addRequestButton);
+
+        buildResourceRequestTable();
+        resourceRequestTable.setPrefHeight(140);
+
+        resourceHint.setText("Request the materials and equipment the event needs. Reusable "
+                + "equipment is reserved until the event is cancelled or completed; consumable "
+                + "material is deducted from the stock.");
+        card.getChildren().addAll(resourceRow, resourceRequestTable, resourceHint,
+                removeRequestButton);
+
         // ----- buttons -----
         HBox buttonRow = new HBox(12);
         submitButton.setOnAction(e -> submit());
@@ -244,6 +366,14 @@ public class EventFormPane extends VBox {
         updateSpeakerFields();
     }
 
+    /**
+     * Builds the form grid used for all sections: fixed widths for the
+     * label and hint columns, the input column takes the remaining
+     * space. Without these constraints the columns squeeze each other
+     * and labels end up shortened with {@code "..."}.
+     *
+     * @return an empty three-column form grid
+     */
     private GridPane formGrid() {
         GridPane grid = new GridPane();
         grid.setHgap(14);
@@ -262,7 +392,11 @@ public class EventFormPane extends VBox {
         return grid;
     }
 
-    // Shows or hides the audience questions depending on the selected scope.
+    /**
+     * Shows or hides the audience questions (department, year, staff
+     * roles) depending on the selected scope, and updates the audience
+     * hint.
+     */
     private void applyAudienceVisibility() {
         String scope = scopeCombo.getValue();
         boolean selectedStudents = "Selected students (department and year)".equals(scope);
@@ -293,9 +427,15 @@ public class EventFormPane extends VBox {
         }
     }
 
-    // For mandatory events the capacity is the number of eligible
-    // participants (the same rule the console version used), so the field
-    // is disabled and the note shows the computed number.
+    /**
+     * Updates the capacity note next to the capacity field.
+     *
+     * <p>For mandatory events the capacity is the number of eligible
+     * participants (the same rule the console version used), so the
+     * field is disabled and the note shows the computed number. In edit
+     * mode the stored capacity is never silently recomputed; the note
+     * only explains.
+     */
     private void updateCapacityNote() {
         if (editingEvent != null) {
             // Edit mode: the capacity stored with the published event must
@@ -316,11 +456,15 @@ public class EventFormPane extends VBox {
         }
     }
 
-    // Locks or unlocks the fields that define WHAT an event is and WHO is
-    // invited. They are disabled while an existing event is edited (their
-    // changes are not saved by updateEventDetails) and enabled again as
-    // soon as the form returns to create mode. The values stay visible so
-    // the coordinator can still see the settings of the published event.
+    /**
+     * Locks or unlocks the fields that define WHAT an event is and WHO
+     * is invited.
+     *
+     * <p>They are disabled while an existing event is edited (their
+     * changes are not saved by the update) and enabled again as soon as
+     * the form returns to create mode. The values stay visible so the
+     * coordinator can still see the settings of the published event.
+     */
     private void applyTypeAndAudienceLock() {
         boolean editing = editingEvent != null;
         typeCombo.setDisable(editing);
@@ -335,6 +479,10 @@ public class EventFormPane extends VBox {
         lockedFieldsNote.setManaged(editing);
     }
 
+    /**
+     * Enables the speaker fields when the speaker checkbox is selected
+     * and disables them otherwise.
+     */
     private void updateSpeakerFields() {
         boolean hasSpeaker = speakerCheckBox.isSelected();
         speakerNameField.setDisable(!hasSpeaker);
@@ -343,11 +491,23 @@ public class EventFormPane extends VBox {
         speakerContactField.setDisable(!hasSpeaker);
     }
 
+    /**
+     * Returns whether the form currently builds a mandatory event.
+     *
+     * @return {@code true} when the participation combo selects the
+     *         mandatory option
+     */
     private boolean isMandatory() {
         String value = participationCombo.getValue();
         return value != null && value.startsWith("Mandatory");
     }
 
+    /**
+     * Counts the participants eligible for the currently selected
+     * audience, using the same rules the publication will use.
+     *
+     * @return the number of eligible students and staff members
+     */
     private int countEligible() {
         String scopeText = scopeCombo.getValue();
         EventScope scope = scopeFor(scopeText);
@@ -358,6 +518,13 @@ public class EventFormPane extends VBox {
                 + context.getEventManager().countEligibleStaff(scope, selectedRoles());
     }
 
+    /**
+     * Maps the readable scope text of the combo back to the
+     * {@link com.sitogether.enums.EventScope} value.
+     *
+     * @param scopeText the text selected in the scope combo
+     * @return the matching event scope
+     */
     private EventScope scopeFor(String scopeText) {
         if ("Selected students (department and year)".equals(scopeText)) return EventScope.SELECTED_STUDENTS;
         if ("All staff members".equals(scopeText)) return EventScope.ALL_STAFF;
@@ -366,6 +533,11 @@ public class EventFormPane extends VBox {
         return EventScope.ALL_STUDENTS;
     }
 
+    /**
+     * Collects the staff roles selected in the role checkboxes.
+     *
+     * @return the selected roles; empty when none are selected
+     */
     private ArrayList<StaffRole> selectedRoles() {
         ArrayList<StaffRole> roles = new ArrayList<>();
         int index = 0;
@@ -377,6 +549,12 @@ public class EventFormPane extends VBox {
         return roles;
     }
 
+    /**
+     * Selects the given staff roles in the role checkboxes (used when
+     * an event is loaded into the form for editing).
+     *
+     * @param roles the roles to select
+     */
     private void selectRoles(List<StaffRole> roles) {
         int index = 0;
         for (javafx.scene.Node node : rolesPane.getChildren()) {
@@ -385,8 +563,19 @@ public class EventFormPane extends VBox {
         }
     }
 
-    // ---------- room search ----------
+    // ---------- room search and scheduling suggestions ----------
 
+    /**
+     * Runs the room search for the entered schedule and capacity and
+     * fills the room combo and the suggestion combo.
+     *
+     * <p>The room combo always shows the free single rooms (smallest
+     * first). The SchedulingManager additionally fills the suggestions
+     * with a multi-room arrangement and alternative time slots when no
+     * single room fits, together with an explanation of why the big
+     * rooms are blocked. Nothing is applied without the coordinator
+     * selecting a suggestion.
+     */
     private void findAvailableRooms() {
         String problem = checkScheduleInput();
         if (problem != null) {
@@ -404,25 +593,329 @@ public class EventFormPane extends VBox {
         } catch (RuntimeException ignored) {
             // Fall back to current loaded state.
         }
-        ObservableList<Room> freeRooms = FXCollections.observableArrayList(
-                context.getRoomManager().recommendRooms(datePicker.getValue(),
-                        LocalTime.parse(startField.getText().trim()),
-                        LocalTime.parse(endField.getText().trim()),
-                        capacity, editingEvent));
-        roomCombo.setItems(freeRooms);
-        if (freeRooms.isEmpty()) {
-            roomHint.setText("No room is available for " + capacity + " participants at that time. "
-                    + "Change the date, the time or the capacity and search again.");
-        } else {
+        LocalDate date = datePicker.getValue();
+        LocalTime start = LocalTime.parse(startField.getText().trim());
+        LocalTime end = LocalTime.parse(endField.getText().trim());
+
+        List<Room> freeRooms = context.getRoomManager().recommendRooms(
+                date, start, end, capacity, editingEvent);
+        roomCombo.setItems(FXCollections.observableArrayList(freeRooms));
+
+        // The SchedulingManager adds the extra options for the case that no
+        // single room fits: a multi-room arrangement and alternative times.
+        SchedulingManager.SchedulePlan plan = context.getSchedulingManager().planSchedule(
+                date, start, end, capacity, editingEvent, priorityCombo.getValue());
+        fillSuggestions(plan, capacity);
+
+        if (!freeRooms.isEmpty()) {
             roomCombo.getSelectionModel().selectFirst();
+            selectedAdditionalRooms.clear();
+            updateRoomLabels();
             roomHint.setText("Recommended room: " + freeRooms.get(0).getRoomName()
                     + " (smallest suitable room first). " + freeRooms.size() + " room(s) available.");
+            return;
         }
+
+        // No single room fits: explain why and point to the suggestions.
+        StringBuilder explanation = new StringBuilder(
+                "No single room fits " + capacity + " participants at that time. ");
+        List<SchedulingManager.BookingConflict> conflicts = plan.getConflicts();
+        if (!conflicts.isEmpty()) {
+            explanation.append("Big rooms are booked: ");
+            for (int i = 0; i < Math.min(conflicts.size(), 2); i++) {
+                if (i > 0) explanation.append("; ");
+                explanation.append(conflicts.get(i).describe());
+            }
+            if (conflicts.size() > 2) {
+                explanation.append(" (and ").append(conflicts.size() - 2).append(" more)");
+            }
+            explanation.append(". ");
+        }
+        explanation.append("See the \"Suggestions\" list below for a multi-room arrangement "
+                + "or alternative times - nothing is changed without your approval.");
+        roomHint.setText(explanation.toString());
+    }
+
+    /**
+     * Fills the suggestion combo from the scheduling plan: a multi-room
+     * arrangement (when it exists) first, then the alternative time
+     * slots. Empty when nothing is suggested, so the combo stays
+     * unobtrusive.
+     *
+     * @param plan the scheduling plan built for the requested slot
+     * @param capacity the number of participants entered in the form
+     */
+    private void fillSuggestions(SchedulingManager.SchedulePlan plan, int capacity) {
+        ObservableList<Suggestion> suggestions = FXCollections.observableArrayList();
+        if (plan.hasMultiRoom()) {
+            List<Room> arrangement = plan.getMultiRoomArrangement();
+            StringBuilder label = new StringBuilder("MULTI-ROOM: ");
+            StringBuilder names = new StringBuilder();
+            for (Room room : arrangement) {
+                if (names.length() > 0) names.append(" + ");
+                names.append(room.getRoomName()).append(" (").append(room.getCapacity()).append(")");
+            }
+            label.append(names).append(" - total ").append(plan.getMultiRoomTotalCapacity())
+                    .append(" seats for ").append(capacity).append(" participants");
+            suggestions.add(new Suggestion(label.toString(), () -> {
+                selectedAdditionalRooms.clear();
+                selectedAdditionalRooms.addAll(arrangement.subList(1, arrangement.size()));
+                roomCombo.setItems(FXCollections.observableArrayList(arrangement.get(0)));
+                roomCombo.setValue(arrangement.get(0));
+                updateRoomLabels();
+            }));
+        }
+        for (SchedulingManager.TimeSlot slot : plan.getAlternativeSlots()) {
+            suggestions.add(new Suggestion(slot.describe(), () -> {
+                datePicker.setValue(slot.getDate());
+                startField.setText(slot.getStart().toString());
+                endField.setText(slot.getEnd().toString());
+                selectedAdditionalRooms.clear();
+                updateRoomLabels();
+                findAvailableRooms(); // re-run the search for the chosen time
+            }));
+        }
+        suggestionsCombo.setItems(suggestions);
+        if (!suggestions.isEmpty()) {
+            suggestionsCombo.setPromptText("Choose a suggestion and review it");
+            suggestionsCombo.setValue(null);
+        } else {
+            suggestionsCombo.setPromptText("No suggestions needed");
+            suggestionsCombo.setValue(null);
+        }
+    }
+
+    /**
+     * Shows the current room selection in the "Extra rooms" label,
+     * including the additional rooms of a multi-room arrangement and
+     * the combined capacity.
+     */
+    private void updateRoomLabels() {
+        Room mainRoom = roomCombo.getValue();
+        if (selectedAdditionalRooms.isEmpty()) {
+            additionalRoomsLabel.setText(mainRoom == null
+                    ? "None (single room)" : "None (single room " + mainRoom.getRoomName() + ")");
+        } else {
+            StringBuilder names = new StringBuilder();
+            for (Room room : selectedAdditionalRooms) {
+                if (names.length() > 0) names.append(", ");
+                names.append(room.getRoomName()).append(" (").append(room.getCapacity()).append(")");
+            }
+            additionalRoomsLabel.setText(names.toString() + " - together with "
+                    + mainRoom.getRoomName() + ": " + combinedRoomCapacity() + " seats total. "
+                    + "Review the split before saving: the audience is distributed across the rooms.");
+        }
+    }
+
+    /**
+     * Calculates the combined capacity of the selected main room and
+     * all additional rooms.
+     *
+     * @return the total number of seats of the selected rooms
+     */
+    private int combinedRoomCapacity() {
+        Room mainRoom = roomCombo.getValue();
+        int total = mainRoom == null ? 0 : mainRoom.getCapacity();
+        for (Room room : selectedAdditionalRooms) {
+            total += room.getCapacity();
+        }
+        return total;
+    }
+
+    /**
+     * One selectable scheduling suggestion: a label for the combo and
+     * the action that applies the suggestion to the form (select the
+     * arrangement rooms or move the schedule to the alternative slot).
+     */
+    private static class Suggestion {
+        private final String label;
+        private final Runnable action;
+
+        /**
+         * Creates one suggestion entry.
+         *
+         * @param label the text shown in the suggestion combo
+         * @param action the action that applies the suggestion to the form
+         */
+        Suggestion(String label, Runnable action) {
+            this.label = label;
+            this.action = action;
+        }
+
+        /**
+         * Returns the suggestion label used by the combo.
+         *
+         * @return the label of this suggestion
+         */
+        @Override public String toString() { return label; }
+    }
+
+    // ---------- resource requests ----------
+
+    private void buildResourceRequestTable() {
+        TableColumn<ResourceRequest, String> resourceColumn = new TableColumn<>("Resource");
+        resourceColumn.setCellValueFactory(data -> new SimpleStringProperty(
+                data.getValue().getResource().getName()));
+        resourceColumn.setPrefWidth(160);
+
+        TableColumn<ResourceRequest, String> categoryColumn = new TableColumn<>("Category");
+        categoryColumn.setCellValueFactory(data -> new SimpleStringProperty(
+                data.getValue().getResource().getCategory().getDisplayName()));
+        categoryColumn.setPrefWidth(160);
+
+        TableColumn<ResourceRequest, String> requestedColumn = new TableColumn<>("Requested");
+        requestedColumn.setCellValueFactory(data -> new SimpleStringProperty(
+                String.valueOf(data.getValue().getRequestedQuantity())));
+        requestedColumn.setPrefWidth(85);
+
+        TableColumn<ResourceRequest, String> availableColumn = new TableColumn<>("Available now");
+        availableColumn.setCellValueFactory(data -> new SimpleStringProperty(
+                String.valueOf(data.getValue().getResource().getAvailableQuantity())));
+        availableColumn.setPrefWidth(100);
+
+        TableColumn<ResourceRequest, String> noteColumn = new TableColumn<>("Note");
+        noteColumn.setCellValueFactory(data -> new SimpleStringProperty(
+                requestNote(data.getValue())));
+        noteColumn.setPrefWidth(220);
+        UITheme.showFullText(noteColumn);
+
+        resourceRequestTable.getColumns().setAll(resourceColumn, categoryColumn,
+                requestedColumn, availableColumn, noteColumn);
+        for (TableColumn<?, ?> column : resourceRequestTable.getColumns()) {
+            column.setMinWidth(column.getPrefWidth());
+        }
+        resourceRequestTable.setPlaceholder(new Label(
+                "No resources requested. Choose a resource above and click \"Add request\"."));
+        resourceRequestTable.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY);
+    }
+
+    // The warning column: shows a shortage text when the requested
+    // quantity is above the currently available stock.
+    private String requestNote(ResourceRequest request) {
+        int available = request.getResource().getAvailableQuantity();
+        if (request.getRequestedQuantity() > available) {
+            return "Shortage: only " + available + " available";
+        }
+        return "Available";
+    }
+
+    // Adds one resource request from the combo and the quantity field.
+    private void addResourceRequest() {
+        Resource resource = resourceCombo.getValue();
+        if (resource == null) {
+            resourceHint.setText("There is no resource selected. Add resources to the "
+                    + "inventory in the \"Resources\" tab first.");
+            return;
+        }
+        int quantity;
+        try {
+            quantity = Integer.parseInt(resourceQuantityField.getText().trim());
+        } catch (NumberFormatException e) {
+            resourceHint.setText("Please enter a whole number quantity (at least 1).");
+            return;
+        }
+        if (quantity <= 0) {
+            resourceHint.setText("The requested quantity must be at least 1.");
+            return;
+        }
+        for (ResourceRequest existing : resourceRequestRows) {
+            if (existing.getResource().getName().equalsIgnoreCase(resource.getName())) {
+                resourceHint.setText(resource.getName() + " is already requested. "
+                        + "Remove the request first to change the quantity.");
+                return;
+            }
+        }
+        resourceRequestRows.add(new ResourceRequest(null, resource, quantity));
+        resourceQuantityField.clear();
+        resourceHint.setText(requestNote(resourceRequestRows.get(
+                resourceRequestRows.size() - 1)).equals("Available")
+                ? resource.getName() + " x " + quantity + " added."
+                : resource.getName() + " x " + quantity + " added - but there is a shortage.");
+    }
+
+    private void removeResourceRequest() {
+        ResourceRequest selected = resourceRequestTable.getSelectionModel().getSelectedItem();
+        if (selected == null) {
+            resourceHint.setText("Select a request in the table first.");
+            return;
+        }
+        resourceRequestRows.remove(selected);
+        resourceHint.setText(selected.getResource().getName() + " request removed.");
+    }
+
+    // Reloads the resource combo from the current inventory.
+    private void refreshResourceCombo() {
+        List<Resource> inventory = context.getResources();
+        Resource previous = resourceCombo.getValue();
+        String previousName = previous == null ? null : previous.getName();
+        resourceCombo.setItems(FXCollections.observableArrayList(inventory));
+        if (previousName != null) {
+            for (Resource resource : inventory) {
+                if (resource.getName().equalsIgnoreCase(previousName)) {
+                    resourceCombo.setValue(resource);
+                    return;
+                }
+            }
+        }
+        resourceCombo.setValue(null);
+    }
+
+    // Fresh request objects for saving (the table rows stay reusable).
+    private List<ResourceRequest> buildResourceRequests() {
+        List<ResourceRequest> requests = new ArrayList<>();
+        for (ResourceRequest row : resourceRequestRows) {
+            requests.add(new ResourceRequest(null, row.getResource(),
+                    row.getRequestedQuantity()));
+        }
+        return requests;
+    }
+
+    // Checks the requests against the inventory and returns the readable
+    // shortage messages. Empty list = everything available right now.
+    private List<String> describeShortages() {
+        List<String> messages = new ArrayList<>();
+        try {
+            List<ResourceManager.Shortage> shortages =
+                    context.getResourceManager().checkAvailability(buildResourceRequests());
+            for (ResourceManager.Shortage shortage : shortages) {
+                messages.add(shortage.describe());
+            }
+        } catch (RuntimeException e) {
+            messages.add(e.getMessage());
+        }
+        return messages;
+    }
+
+    // Asks the coordinator what to do about shortages before saving.
+    // Returns true when saving may continue (either no shortage or the
+    // coordinator explicitly approved allocating the available part).
+    private boolean confirmShortages() {
+        List<String> shortages = describeShortages();
+        if (shortages.isEmpty()) {
+            return true;
+        }
+        StringBuilder message = new StringBuilder("Resource shortage detected:\n");
+        for (String shortage : shortages) {
+            message.append("- ").append(shortage).append("\n");
+        }
+        message.append("\nRecord the requests anyway and allocate what is available? "
+                + "The shortage stays visible on the event.");
+        return DialogHelper.confirm(message.toString());
     }
 
     // ---------- create and edit modes ----------
 
-    // Fills the form with an existing event: edit mode.
+    /**
+     * Fills the form with an existing event: edit mode.
+     *
+     * <p>The event's values, priority, additional rooms and resource
+     * requests are loaded into the fields; the type and audience fields
+     * are locked (see the note at the top of the form). What is
+     * allocated for the resources is decided again at save time
+     * (release and fresh allocation).
+     *
+     * @param event the event to edit
+     */
     public void editEvent(Event event) {
         Event latest = context.findEvent(event.getEventId());
         editingEvent = latest != null ? latest : event;
@@ -447,8 +940,22 @@ public class EventFormPane extends VBox {
         endField.setText(event.getEndTime().toString());
         roomCombo.setItems(FXCollections.observableArrayList(event.getRoom()));
         roomCombo.setValue(event.getRoom());
-        roomHint.setText("The event currently uses room " + event.getRoom().getRoomName()
-                + ". Search for available rooms to change it.");
+        priorityCombo.setValue(event.getPriority());
+        selectedAdditionalRooms.clear();
+        selectedAdditionalRooms.addAll(event.getAdditionalRooms());
+        updateRoomLabels();
+        roomHint.setText("The event currently uses " + event.getRooms().size()
+                + " room(s) with " + event.getTotalRoomCapacity() + " seats in total. "
+                + "Search for available rooms to change the main room.");
+
+        resourceRequestRows.clear();
+        for (ResourceRequest request : event.getResourceRequests()) {
+            // Copies with only the requested quantity: what is allocated
+            // is decided again at save time (release + fresh allocation).
+            resourceRequestRows.add(new ResourceRequest(null, request.getResource(),
+                    request.getRequestedQuantity()));
+        }
+        refreshResourceCombo();
 
         GuestSpeaker speaker = event.getGuestSpeaker();
         speakerCheckBox.setSelected(speaker != null);
@@ -470,7 +977,12 @@ public class EventFormPane extends VBox {
         formMessage.setText("");
     }
 
-    // Clears the form: create mode.
+    /**
+     * Clears the form and returns to create mode: all fields are
+     * emptied, the priority falls back to {@code NORMAL}, the
+     * additional rooms and resource requests are cleared and the
+     * audience fields are unlocked.
+     */
     public void resetToCreateMode() {
         editingEvent = null;
         modeLabel.setText("Publish a new event");
@@ -487,8 +999,17 @@ public class EventFormPane extends VBox {
         datePicker.setValue(null);
         startField.clear();
         endField.clear();
+        roomCombo.setValue(null);
         roomCombo.getItems().clear();
         roomHint.setText("Enter the schedule and capacity, then click \"Find available rooms\".");
+        priorityCombo.setValue(EventPriority.NORMAL);
+        selectedAdditionalRooms.clear();
+        suggestionsCombo.setItems(FXCollections.observableArrayList());
+        suggestionsCombo.setPromptText("No suggestions needed");
+        updateRoomLabels();
+        resourceRequestRows.clear();
+        resourceQuantityField.clear();
+        refreshResourceCombo();
         speakerCheckBox.setSelected(false);
         applyAudienceVisibility();
         updateCapacityNote();
@@ -497,6 +1018,13 @@ public class EventFormPane extends VBox {
         formMessage.setText("");
     }
 
+    /**
+     * Maps an {@link com.sitogether.enums.EventScope} value back to the
+     * readable text of the scope combo (used in edit mode).
+     *
+     * @param scope the scope of the loaded event
+     * @return the matching combo text
+     */
     private String scopeText(EventScope scope) {
         switch (scope) {
             case SELECTED_STUDENTS: return "Selected students (department and year)";
@@ -509,6 +1037,10 @@ public class EventFormPane extends VBox {
 
     // ---------- submit ----------
 
+    /**
+     * Handles the submit button: publishes a new event in create mode
+     * and saves the changes in edit mode.
+     */
     private void submit() {
         if (editingEvent == null) {
             publishNewEvent();
@@ -517,6 +1049,14 @@ public class EventFormPane extends VBox {
         }
     }
 
+    /**
+     * Validates the form, asks what to do about resource shortages
+     * before saving, then publishes the new event with its priority,
+     * additional rooms and resource requests through the context.
+     * After a successful save the form is reset and a success message
+     * (including any resource shortage of the committed event) is
+     * shown.
+     */
     private void publishNewEvent() {
         String problem = validateAll();
         if (problem != null) {
@@ -527,26 +1067,72 @@ public class EventFormPane extends VBox {
             formMessage.setText("There are no eligible participants for this audience yet. Event not created.");
             return;
         }
+        // A resource request must never silently succeed with a shortage:
+        // the coordinator sees the numbers and decides explicitly.
+        if (!confirmShortages()) {
+            formMessage.setText("The event was not created. Adjust the resource quantities and try again.");
+            return;
+        }
 
         try {
             Room room = roomCombo.getValue();
             GuestSpeaker speaker = readSpeaker();
             boolean mandatory = isMandatory();
-            Event published = context.publishNewEvent(
-                    id -> createEventOfType(id, room, speaker));
+            Event published = context.publishNewEvent(id -> {
+                Event event = createEventOfType(id, room, speaker);
+                event.setPriority(priorityCombo.getValue());
+                event.setAdditionalRooms(new ArrayList<>(selectedAdditionalRooms));
+                event.setResourceRequests(buildResourceRequests());
+                return event;
+            });
             int enrolled = published.getConfirmedCount();
+            String shortageText = describeCommittedShortages(published);
             // Reset the form first, THEN show the message, so the success
             // text is not cleared by the reset.
             resetToCreateMode();
             onEventChanged.run();
-            formMessage.setText("Event " + published.getEventId() + " published successfully. Confirmed room: "
-                    + room.getRoomName()
-                    + (mandatory ? ". " + enrolled + " eligible participant(s) enrolled automatically." : ""));
+            formMessage.setText("Event " + published.getEventId() + " published successfully. Confirmed rooms: "
+                    + published.getRooms().size() + " with " + published.getTotalRoomCapacity()
+                    + " seats total"
+                    + (mandatory ? ". " + enrolled + " eligible participant(s) enrolled automatically." : "")
+                    + (shortageText.isEmpty() ? "" : " " + shortageText));
         } catch (RuntimeException e) {
             formMessage.setText("The event could not be saved: " + e.getMessage());
         }
     }
 
+    /**
+     * Builds the shortage summary of an event that was just saved,
+     * from its committed requests (requested vs. allocated quantities).
+     *
+     * @param event the committed event
+     * @return the shortage text, or an empty string when every request
+     *         was fulfilled
+     */
+    private String describeCommittedShortages(Event event) {
+        StringBuilder shortages = new StringBuilder();
+        for (ResourceRequest request : event.getResourceRequests()) {
+            if (request.getShortageQuantity() > 0) {
+                if (shortages.length() > 0) shortages.append("; ");
+                shortages.append(request.getResource().getName()).append(": requested ")
+                        .append(request.getRequestedQuantity()).append(", allocated ")
+                        .append(request.getAllocatedQuantity()).append(" (shortage ")
+                        .append(request.getShortageQuantity()).append(")");
+            }
+        }
+        return shortages.length() > 0
+                ? "Warning, resource shortage: " + shortages + "."
+                : "";
+    }
+
+    /**
+     * Saves the edited event: validates the form, checks the combined
+     * room capacity, the availability of every selected room and the
+     * resource shortages, applies the changes to the event object and
+     * saves through the context. On failure every in-memory change is
+     * undone so the screen and the database agree that the event was
+     * not updated.
+     */
     private void saveEditedEvent() {
         Event event = editingEvent;
         if (event.getStatus() == com.sitogether.enums.EventStatus.CANCELLED) {
@@ -556,6 +1142,11 @@ public class EventFormPane extends VBox {
         String problem = validateAll();
         if (problem != null) {
             formMessage.setText(problem);
+            return;
+        }
+        // A resource request must never silently succeed with a shortage.
+        if (!confirmShortages()) {
+            formMessage.setText("Nothing was changed. Adjust the resource quantities and try again.");
             return;
         }
 
@@ -570,6 +1161,9 @@ public class EventFormPane extends VBox {
         int oldCapacity = event.getCapacity();
         Room oldRoom = event.getRoom();
         GuestSpeaker oldSpeaker = event.getGuestSpeaker();
+        com.sitogether.enums.EventPriority oldPriority = event.getPriority();
+        List<Room> oldAdditionalRooms = new ArrayList<>(event.getAdditionalRooms());
+        List<ResourceRequest> oldRequests = new ArrayList<>(event.getResourceRequests());
 
         try {
             Room room = roomCombo.getValue();
@@ -577,9 +1171,12 @@ public class EventFormPane extends VBox {
 
             if (!isMandatory()) {
                 int newCapacity = readCapacity();
-                if (newCapacity > room.getCapacity()) {
-                    formMessage.setText(room.getRoomName() + " only has " + room.getCapacity()
-                            + " seats. Enter a smaller capacity or choose another room.");
+                // The combined capacity of main + additional rooms counts.
+                int combined = combinedRoomCapacity();
+                if (newCapacity > combined) {
+                    formMessage.setText("The selected rooms only have " + combined
+                            + " seats in total. Enter a smaller capacity, add rooms "
+                            + "or choose another room.");
                     return;
                 }
                 if (newCapacity < event.getConfirmedCount()) {
@@ -589,11 +1186,16 @@ public class EventFormPane extends VBox {
                 }
             }
 
-            if (!context.getRoomManager().isAvailable(room, datePicker.getValue(),
+            // Every selected room (main + additional) must be free at the
+            // requested time.
+            List<Room> selectedRooms = new ArrayList<>();
+            selectedRooms.add(room);
+            selectedRooms.addAll(selectedAdditionalRooms);
+            if (!context.getRoomManager().isAvailable(selectedRooms, datePicker.getValue(),
                     LocalTime.parse(startField.getText().trim()),
                     LocalTime.parse(endField.getText().trim()), event)) {
-                formMessage.setText(room.getRoomName() + " is already booked at that time by another event. "
-                        + "The event was not changed. Try another time or room.");
+                formMessage.setText("One of the selected rooms is already booked at that time "
+                        + "by another event. The event was not changed. Try another time or room.");
                 return;
             }
 
@@ -606,6 +1208,9 @@ public class EventFormPane extends VBox {
             event.setCapacity(isMandatory() ? event.getCapacity() : readCapacity());
             event.setRoom(room);
             event.setGuestSpeaker(speaker);
+            event.setPriority(priorityCombo.getValue());
+            event.setAdditionalRooms(new ArrayList<>(selectedAdditionalRooms));
+            event.setResourceRequests(buildResourceRequests());
             context.updateEventDetails(event);
             Event latest = context.findEvent(event.getEventId());
             if (latest != null) {
@@ -614,7 +1219,9 @@ public class EventFormPane extends VBox {
 
             // The success message is only shown after the database write
             // returned without an error - never for a failed save.
-            formMessage.setText("Event " + event.getEventId() + " updated successfully.");
+            String shortageText = describeCommittedShortages(event);
+            formMessage.setText("Event " + event.getEventId() + " updated successfully."
+                    + (shortageText.isEmpty() ? "" : " " + shortageText));
             onEventChanged.run();
         } catch (RuntimeException e) {
             // Undo every in-memory change so the screen and the database
@@ -627,6 +1234,9 @@ public class EventFormPane extends VBox {
             event.setCapacity(oldCapacity);
             event.setRoom(oldRoom);
             event.setGuestSpeaker(oldSpeaker);
+            event.setPriority(oldPriority);
+            event.setAdditionalRooms(oldAdditionalRooms);
+            event.setResourceRequests(oldRequests);
             formMessage.setText("The changes could not be saved: " + e.getMessage());
             onEventChanged.run();
         }
@@ -634,6 +1244,13 @@ public class EventFormPane extends VBox {
 
     // ---------- validation helpers ----------
 
+    /**
+     * Validates every field of the form and returns the first problem
+     * found.
+     *
+     * @return a readable error message, or {@code null} when the form
+     *         is complete and consistent
+     */
     private String validateAll() {
         if (titleField.getText().trim().isEmpty()) return "Please enter a title.";
         if (descriptionField.getText().trim().isEmpty()) return "Please enter a description.";
@@ -662,7 +1279,12 @@ public class EventFormPane extends VBox {
         return null;
     }
 
-    // Checks date, start time, end time and their order.
+    /**
+     * Checks the date, the start time, the end time and their order.
+     *
+     * @return a readable error message, or {@code null} when the
+     *         schedule input is valid
+     */
     private String checkScheduleInput() {
         if (datePicker.getValue() == null) return "Please choose a date.";
         try {
@@ -677,6 +1299,12 @@ public class EventFormPane extends VBox {
         return null;
     }
 
+    /**
+     * Reads the capacity field as a number.
+     *
+     * @return the entered capacity, or {@code -1} when the text is not
+     *         a valid number
+     */
     private int readCapacity() {
         try {
             return Integer.parseInt(capacityField.getText().trim());
@@ -685,6 +1313,13 @@ public class EventFormPane extends VBox {
         }
     }
 
+    /**
+     * Builds the {@link com.sitogether.model.GuestSpeaker} from the
+     * speaker fields, or returns {@code null} when the speaker checkbox
+     * is not selected. A missing contact is stored as "Not provided".
+     *
+     * @return the guest speaker, or {@code null} when there is none
+     */
     private GuestSpeaker readSpeaker() {
         if (!speakerCheckBox.isSelected()) return null;
         String contact = speakerContactField.getText().trim();
@@ -693,7 +1328,15 @@ public class EventFormPane extends VBox {
                 contact.isEmpty() ? "Not provided" : contact);
     }
 
-    // Builds the correct event subclass from the selected type.
+    /**
+     * Builds the correct event subclass (Seminar, Workshop or Club
+     * Gathering) from the selected type and the current form values.
+     *
+     * @param id the event ID to use
+     * @param room the main room selected in the room combo
+     * @param speaker the guest speaker, or {@code null} when there is none
+     * @return the built event of the selected type
+     */
     private Event createEventOfType(String id, Room room, GuestSpeaker speaker) {
         String title = titleField.getText().trim();
         String description = descriptionField.getText().trim();

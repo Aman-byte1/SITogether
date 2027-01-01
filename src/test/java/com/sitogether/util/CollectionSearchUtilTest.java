@@ -15,12 +15,14 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-// Tests for the generic search utility (concept 1: Generics).
-//
-// The same findFirst / findAll methods are executed here with three
-// DIFFERENT object types (Event, Student, Room) and three different
-// Predicate<T> conditions. That is the proof that one generic method
-// serves the whole project with full type safety.
+/**
+ * Tests for the generic search utility.
+ *
+ * <p>The same {@code findFirst} / {@code findAll} methods are executed
+ * here with three different object types (Event, Student, Room) and
+ * three different predicates. That is the proof that one generic method
+ * serves the whole project with full type safety.
+ */
 class CollectionSearchUtilTest {
 
     // ---------- findFirst with events ----------
